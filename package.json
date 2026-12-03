@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --turbo -p 3001",
     "build": "next build",
-    "start": "next start -p 3001",
+    "start": "next start",
     "lint": "eslint",
     "seed": "node --env-file=.env.local scripts/seed-portal.js"
   },
