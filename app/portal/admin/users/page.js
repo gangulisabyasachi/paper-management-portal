@@ -25,6 +25,7 @@ export default function AdminUsersPage() {
     status: 'active',
   });
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -88,6 +89,31 @@ export default function AdminUsersPage() {
     setModalOpen(true);
   };
 
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Permanently delete user "${u.name}" (${u.email})? This cannot be undone.`)) {
+      return;
+    }
+    setDeletingId(u._id);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/portal/admin/users/${u._id}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Failed to delete user.');
+      } else {
+        setNotice(`Deleted user ${u.email}.`);
+        await loadUsers();
+      }
+    } catch {
+      setError('Network error while deleting user.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -146,6 +172,7 @@ export default function AdminUsersPage() {
       </div>
 
       {notice && <div className="portal-alert success"><span>{notice}</span></div>}
+      {error && !modalOpen && <div className="portal-alert error"><span>{error}</span></div>}
 
       <div className="portal-card">
         <div className="portal-tabs">
@@ -201,13 +228,24 @@ export default function AdminUsersPage() {
                     {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString() : 'Never'}
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      className="portal-btn portal-btn-outline portal-btn-sm"
-                      onClick={() => openEdit(u)}
-                    >
-                      Manage
-                    </button>
+                    <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="portal-btn portal-btn-outline portal-btn-sm"
+                        onClick={() => openEdit(u)}
+                      >
+                        Manage
+                      </button>
+                      <button
+                        type="button"
+                        className="portal-btn portal-btn-outline portal-btn-sm"
+                        disabled={deletingId === u._id}
+                        onClick={() => handleDeleteUser(u)}
+                        style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                      >
+                        {deletingId === u._id ? 'Deleting...' : 'Delete'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

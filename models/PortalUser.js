@@ -27,6 +27,14 @@ const PortalUserSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    phoneCountry: {
+      type: String,
+      trim: true,
+    },
+    phoneCode: {
+      type: String,
+      trim: true,
+    },
     phone: {
       type: String,
       trim: true,

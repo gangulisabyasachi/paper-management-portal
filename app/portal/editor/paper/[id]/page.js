@@ -193,10 +193,11 @@ export default function EditorPaperDetailPage({ params }) {
             {paper.authors.map((a, idx) => (
               <div key={idx} style={{ padding: '0.45rem 0.65rem', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                 <strong>{a.name}</strong> {idx === 0 && <span className="portal-tag">Main Author</span>}
+                {a.nationality && <span className="portal-tag" style={{ marginLeft: '0.35rem', background: '#eef2ff', color: '#4338ca' }}>{a.nationality}</span>}
                 {a.academicDesignation ? ` — ${a.academicDesignation}` : ''}
                 {a.affiliation ? ` • ${a.affiliation}` : ''}
                 {a.email ? ` • ${a.email}` : ''}
-                {a.phone ? ` • ${a.phone}` : ''}
+                {a.phone ? ` • ${a.phoneCode ? `${a.phoneCode} ` : ''}${a.phone}` : ''}
               </div>
             ))}
           </div>

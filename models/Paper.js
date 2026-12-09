@@ -4,7 +4,10 @@ const AuthorSubSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, lowercase: true, trim: true },
+    phoneCountry: { type: String, default: 'India (+91)', trim: true },
+    phoneCode: { type: String, default: '+91', trim: true },
     phone: { type: String, required: true, trim: true },
+    nationality: { type: String, default: 'Indian', trim: true },
     academicDesignation: { type: String, required: true, trim: true },
     affiliation: { type: String, required: true, trim: true },
   },
@@ -55,6 +58,11 @@ const PaperSchema = new mongoose.Schema(
       },
     ],
     authors: [AuthorSubSchema],
+    effectiveNationality: {
+      type: String,
+      enum: ['Indian', 'Foreign'],
+      default: 'Indian',
+    },
     submittedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'PortalUser',

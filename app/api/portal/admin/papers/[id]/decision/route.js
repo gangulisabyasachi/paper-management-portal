@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import Paper from '@/models/Paper';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
+import { sendDecisionEmail } from '@/lib/portal/email';
 
 export async function POST(request, { params }) {
   try {
@@ -24,7 +25,7 @@ export async function POST(request, { params }) {
     }
 
     await connectDB();
-    const paper = await Paper.findById(id);
+    const paper = await Paper.findById(id).populate('submittedBy', 'name email');
     if (!paper) {
       return NextResponse.json({ error: 'Paper not found.' }, { status: 404 });
     }
@@ -46,6 +47,27 @@ export async function POST(request, { params }) {
         decision,
       },
     });
+
+    try {
+      const recipients = Array.from(
+        new Set(
+          [
+            paper.submittedBy?.email,
+            ...(paper.authors || []).map((a) => a.email),
+          ].filter(Boolean)
+        )
+      );
+      await sendDecisionEmail({
+        to: recipients,
+        name: paper.submittedBy?.name || paper.authors?.[0]?.name,
+        paperId: paper.paperId,
+        title: paper.title,
+        decision,
+        decisionLetter,
+      });
+    } catch (emailErr) {
+      console.warn('Decision email warning:', emailErr?.message);
+    }
 
     return NextResponse.json({ paper });
   } catch (error) {

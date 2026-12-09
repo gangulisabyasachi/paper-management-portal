@@ -10,6 +10,7 @@ import generatePaperId from '@/lib/portal/paperId';
 import { autoAssignReviewers } from '@/lib/portal/autoAssign';
 import logActivity from '@/lib/portal/activityLogger';
 import { uploadBufferToGridFS } from '@/lib/portal/gridfs';
+import { sendSubmissionConfirmationEmail } from '@/lib/portal/email';
 import {
   verifyScreeningToken,
   AI_MAX_PERCENT,
@@ -206,6 +207,32 @@ export async function POST(request) {
       );
     }
 
+    const abstractWordCount = abstract.split(/\s+/).filter(Boolean).length;
+    if (abstractWordCount > 300) {
+      return NextResponse.json(
+        { error: `Abstract cannot exceed 300 words (received ${abstractWordCount} words).` },
+        { status: 400 }
+      );
+    }
+
+    const parsedKeywords = keywordsRaw
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    if (parsedKeywords.length === 0 || parsedKeywords.length > 5) {
+      return NextResponse.json(
+        { error: `Please provide between 1 and 5 keywords (received ${parsedKeywords.length}).` },
+        { status: 400 }
+      );
+    }
+
+    if (coAuthorsRaw.length > 2) {
+      return NextResponse.json(
+        { error: 'A maximum of 2 co-authors can be added.' },
+        { status: 400 }
+      );
+    }
+
     if (formFile) {
       if (typeof formFile === 'string' || !isAcceptedDocName(formFile.name)) {
         return NextResponse.json(
@@ -262,12 +289,16 @@ export async function POST(request) {
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const phoneRegex = /^\d{10}$/;
+    const isValidPhone = (code, digits) =>
+      code === '+91' ? /^\d{10}$/.test(digits) : /^\d{6,15}$/.test(digits);
 
     const mainAuthor = {
       name: (mainAuthorInput.name ?? submitter.name ?? '').toString().trim(),
       email: (mainAuthorInput.email ?? submitter.email ?? '').toString().trim().toLowerCase(),
+      phoneCountry: (mainAuthorInput.phoneCountry ?? submitter.phoneCountry ?? 'India (+91)').toString().trim(),
+      phoneCode: (mainAuthorInput.phoneCode ?? submitter.phoneCode ?? '+91').toString().trim(),
       phone: (mainAuthorInput.phone ?? '').toString().replace(/\D/g, '').trim(),
+      nationality: (mainAuthorInput.nationality ?? '').toString().trim(),
       academicDesignation: (mainAuthorInput.academicDesignation ?? '').toString().trim(),
       affiliation: (mainAuthorInput.affiliation ?? submitter.affiliation ?? '').toString().trim(),
     };
@@ -275,14 +306,17 @@ export async function POST(request) {
     if (
       !mainAuthor.name ||
       !mainAuthor.email ||
+      !mainAuthor.phoneCountry ||
+      !mainAuthor.phoneCode ||
       !mainAuthor.phone ||
+      !mainAuthor.nationality ||
       !mainAuthor.academicDesignation ||
       !mainAuthor.affiliation
     ) {
       return NextResponse.json(
         {
           error:
-            'Main author details require Name, Email, Phone Number, Academic Designation, and Institution Name.',
+            'Main author details require Name, Email, Country & Mobile Number, Nationality, Academic Designation, and Institution Name.',
         },
         { status: 400 }
       );
@@ -293,9 +327,14 @@ export async function POST(request) {
         { status: 400 }
       );
     }
-    if (!phoneRegex.test(mainAuthor.phone)) {
+    if (!isValidPhone(mainAuthor.phoneCode, mainAuthor.phone)) {
       return NextResponse.json(
-        { error: 'Main author phone number must be exactly 10 digits.' },
+        {
+          error:
+            mainAuthor.phoneCode === '+91'
+              ? 'Main author mobile number must be exactly 10 digits for India (+91).'
+              : 'Main author mobile number must be 6 to 15 digits.',
+        },
         { status: 400 }
       );
     }
@@ -306,20 +345,26 @@ export async function POST(request) {
       const normalized = {
         name: (a.name || '').toString().trim(),
         email: (a.email || '').toString().trim().toLowerCase(),
+        phoneCountry: (a.phoneCountry || 'India (+91)').toString().trim(),
+        phoneCode: (a.phoneCode || '+91').toString().trim(),
         phone: (a.phone || '').toString().replace(/\D/g, '').trim(),
+        nationality: (a.nationality || '').toString().trim(),
         academicDesignation: (a.academicDesignation || '').toString().trim(),
         affiliation: (a.affiliation || '').toString().trim(),
       };
       if (
         !normalized.name ||
         !normalized.email ||
+        !normalized.phoneCountry ||
+        !normalized.phoneCode ||
         !normalized.phone ||
+        !normalized.nationality ||
         !normalized.academicDesignation ||
         !normalized.affiliation
       ) {
         return NextResponse.json(
           {
-            error: `Co-Author #${i + 1} requires Name, Email, Phone Number, Academic Designation, and Institution Name.`,
+            error: `Co-Author #${i + 1} requires Name, Email, Country & Mobile Number, Nationality, Academic Designation, and Institution Name.`,
           },
           { status: 400 }
         );
@@ -330,9 +375,14 @@ export async function POST(request) {
           { status: 400 }
         );
       }
-      if (!phoneRegex.test(normalized.phone)) {
+      if (!isValidPhone(normalized.phoneCode, normalized.phone)) {
         return NextResponse.json(
-          { error: `Co-Author #${i + 1} phone number must be exactly 10 digits.` },
+          {
+            error:
+              normalized.phoneCode === '+91'
+                ? `Co-Author #${i + 1} mobile number must be exactly 10 digits for India (+91).`
+                : `Co-Author #${i + 1} mobile number must be 6 to 15 digits.`,
+          },
           { status: 400 }
         );
       }
@@ -342,6 +392,8 @@ export async function POST(request) {
     let profileUpdated = false;
     if (!submitter.phone && mainAuthor.phone) {
       submitter.phone = mainAuthor.phone;
+      submitter.phoneCountry = mainAuthor.phoneCountry;
+      submitter.phoneCode = mainAuthor.phoneCode;
       profileUpdated = true;
     }
     if (!submitter.academicDesignation && mainAuthor.academicDesignation) {
@@ -405,6 +457,7 @@ export async function POST(request) {
     }
 
     const authors = [mainAuthor, ...coAuthors];
+    const effectiveNationality = mainAuthor.nationality === 'Foreign' ? 'Foreign' : 'Indian';
 
     const paper = await Paper.create({
       paperId,
@@ -412,6 +465,7 @@ export async function POST(request) {
       abstract,
       keywords,
       authors,
+      effectiveNationality,
       submittedBy: submitter._id,
       targetIssue: issue._id,
       status: 'submitted',
@@ -451,6 +505,25 @@ export async function POST(request) {
     const populated = await Paper.findById(paper._id)
       .populate('targetIssue', 'volume issue title')
       .lean();
+
+    // Send submission confirmation email (non-blocking warning on failure)
+    try {
+      const recipients = Array.from(
+        new Set(
+          [mainAuthor.email, submitter.email, ...coAuthors.map((a) => a.email)].filter(Boolean)
+        )
+      );
+      await sendSubmissionConfirmationEmail({
+        to: recipients,
+        name: mainAuthor.name || submitter.name,
+        paperId: paper.paperId,
+        title: paper.title,
+        issueLabel:
+          issue.title || `WISDOM Journal Vol ${issue.volume} Issue ${issue.issue}`,
+      });
+    } catch (emailErr) {
+      console.warn('Submission confirmation email warning:', emailErr?.message);
+    }
 
     return NextResponse.json(
       {

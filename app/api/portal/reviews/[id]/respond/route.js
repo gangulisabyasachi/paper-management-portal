@@ -34,6 +34,9 @@ export async function POST(request, { params }) {
     }
 
     review.status = response;
+    if (response === 'accepted') {
+      review.deadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    }
     await review.save();
 
     await logActivity({

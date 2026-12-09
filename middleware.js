@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { decryptPortalSession } from './lib/portal/session';
 import { isRobot } from './lib/botDetection';
 
-const PORTAL_PUBLIC_PAGES = ['/portal/login', '/portal/signup'];
+const PORTAL_PUBLIC_PAGES = ['/portal/login', '/portal/signup', '/portal/forgot-password'];
 const PORTAL_PUBLIC_API_PREFIXES = ['/api/portal/auth'];
 const PORTAL_ROLE_HOME = {
   submitter: '/portal/dashboard',

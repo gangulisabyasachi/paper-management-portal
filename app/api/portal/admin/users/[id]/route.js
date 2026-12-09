@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { connectDB } from '@/lib/db';
 import PortalUser from '@/models/PortalUser';
+import OtpVerification from '@/models/OtpVerification';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
 
@@ -77,35 +78,33 @@ export async function DELETE(request, { params }) {
     const { id } = await params;
     if (id === session.userId) {
       return NextResponse.json(
-        { error: 'You cannot deactivate your own account.' },
+        { error: 'You cannot delete your own account.' },
         { status: 400 }
       );
     }
 
     await connectDB();
-    const user = await PortalUser.findByIdAndUpdate(
-      id,
-      { status: 'inactive' },
-      { new: true }
-    ).select('-password');
+    const user = await PortalUser.findByIdAndDelete(id).select('-password');
 
     if (!user) {
       return NextResponse.json({ error: 'User not found.' }, { status: 404 });
     }
 
+    await OtpVerification.deleteMany({ email: user.email });
+
     await logActivity({
       userId: session.userId,
-      action: 'USER_DEACTIVATED',
+      action: 'USER_DELETED',
       targetModel: 'PortalUser',
       targetId: user._id,
-      details: { email: user.email },
+      details: { email: user.email, role: user.role },
     });
 
-    return NextResponse.json({ user });
+    return NextResponse.json({ deleted: true, user });
   } catch (error) {
     console.error('DELETE /api/portal/admin/users/[id] error:', error);
     return NextResponse.json(
-      { error: 'Failed to deactivate user.' },
+      { error: 'Failed to delete user.' },
       { status: 500 }
     );
   }

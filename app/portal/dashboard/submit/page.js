@@ -9,11 +9,15 @@ import {
   computeFileHash,
   extractManuscriptText,
 } from '@/lib/portal/clientUpload';
+import { COUNTRY_DIAL_CODES } from '@/lib/portal/countries';
 
 const EMPTY_COAUTHOR = {
   name: '',
   email: '',
+  phoneCountry: 'India (+91)',
+  phoneCode: '+91',
   phone: '',
+  nationality: 'Indian',
   academicDesignation: '',
   affiliation: '',
 };
@@ -29,7 +33,10 @@ export default function SubmitPaperPage() {
   const [mainAuthor, setMainAuthor] = useState({
     name: '',
     email: '',
+    phoneCountry: 'India (+91)',
+    phoneCode: '+91',
     phone: '',
+    nationality: 'Indian',
     academicDesignation: '',
     affiliation: '',
   });
@@ -126,7 +133,10 @@ export default function SubmitPaperPage() {
           setMainAuthor((prev) => ({
             name: prev.name || sessData.user.name || '',
             email: prev.email || sessData.user.email || '',
+            phoneCountry: prev.phoneCountry || sessData.user.phoneCountry || 'India (+91)',
+            phoneCode: prev.phoneCode || sessData.user.phoneCode || '+91',
             phone: prev.phone || sessData.user.phone || '',
+            nationality: prev.nationality || 'Indian',
             academicDesignation:
               prev.academicDesignation || sessData.user.academicDesignation || '',
             affiliation: prev.affiliation || sessData.user.affiliation || '',
@@ -142,20 +152,40 @@ export default function SubmitPaperPage() {
   }, []);
 
   const updateMainAuthor = (field, value) => {
-    const clean =
-      field === 'phone' ? value.replace(/\D/g, '').slice(0, 10) : value;
+    if (field === 'phoneCountry') {
+      const match = COUNTRY_DIAL_CODES.find((c) => `${c.name} (${c.code})` === value);
+      setMainAuthor((prev) => ({
+        ...prev,
+        phoneCountry: value,
+        phoneCode: match ? match.code : prev.phoneCode,
+      }));
+      return;
+    }
+    const maxLen = mainAuthor.phoneCode === '+91' ? 10 : 15;
+    const clean = field === 'phone' ? value.replace(/\D/g, '').slice(0, maxLen) : value;
     setMainAuthor((prev) => ({ ...prev, [field]: clean }));
   };
 
   const addCoAuthor = () => {
-    setCoAuthors((prev) => [...prev, { ...EMPTY_COAUTHOR }]);
+    setCoAuthors((prev) => (prev.length >= 2 ? prev : [...prev, { ...EMPTY_COAUTHOR }]));
   };
 
   const updateCoAuthor = (idx, field, value) => {
-    const clean =
-      field === 'phone' ? value.replace(/\D/g, '').slice(0, 10) : value;
     setCoAuthors((prev) =>
-      prev.map((a, i) => (i === idx ? { ...a, [field]: clean } : a))
+      prev.map((a, i) => {
+        if (i !== idx) return a;
+        if (field === 'phoneCountry') {
+          const match = COUNTRY_DIAL_CODES.find((c) => `${c.name} (${c.code})` === value);
+          return {
+            ...a,
+            phoneCountry: value,
+            phoneCode: match ? match.code : a.phoneCode,
+          };
+        }
+        const maxLen = a.phoneCode === '+91' ? 10 : 15;
+        const clean = field === 'phone' ? value.replace(/\D/g, '').slice(0, maxLen) : value;
+        return { ...a, [field]: clean };
+      })
     );
   };
 
@@ -168,6 +198,10 @@ export default function SubmitPaperPage() {
     .map((k) => k.trim())
     .filter(Boolean);
 
+  const abstractWordCount = abstract.trim()
+    ? abstract.trim().split(/\s+/).length
+    : 0;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -177,21 +211,45 @@ export default function SubmitPaperPage() {
       return;
     }
 
+    if (abstractWordCount > 300) {
+      setError(`Abstract cannot exceed 300 words (currently ${abstractWordCount} words).`);
+      return;
+    }
+
+    if (keywordTags.length === 0 || keywordTags.length > 5) {
+      setError(`Please enter between 1 and 5 keywords (currently ${keywordTags.length}).`);
+      return;
+    }
+
+    if (coAuthors.length > 2) {
+      setError('You can add a maximum of 2 co-authors.');
+      return;
+    }
+
     if (
       !mainAuthor.name.trim() ||
       !mainAuthor.email.trim() ||
+      !mainAuthor.phoneCountry.trim() ||
       !mainAuthor.phone.trim() ||
+      !mainAuthor.nationality.trim() ||
       !mainAuthor.academicDesignation.trim() ||
       !mainAuthor.affiliation.trim()
     ) {
       setError(
-        'Please complete all mandatory Main Author fields (Name, Email, Phone Number, Academic Designation, and Institution Name).'
+        'Please complete all mandatory Main Author fields (Name, Email, Country & Mobile Number, Nationality, Academic Designation, and Institution Name).'
       );
       return;
     }
 
-    if (!/^\d{10}$/.test(mainAuthor.phone.trim())) {
-      setError('Main Author phone number must be exactly 10 digits.');
+    const isValidPhone = (code, digits) =>
+      code === '+91' ? /^\d{10}$/.test(digits) : /^\d{6,15}$/.test(digits);
+
+    if (!isValidPhone(mainAuthor.phoneCode, mainAuthor.phone.trim())) {
+      setError(
+        mainAuthor.phoneCode === '+91'
+          ? 'Main Author mobile number must be exactly 10 digits for India (+91).'
+          : 'Main Author mobile number must be 6 to 15 digits.'
+      );
       return;
     }
 
@@ -200,17 +258,23 @@ export default function SubmitPaperPage() {
       if (
         !ca.name.trim() ||
         !ca.email.trim() ||
+        !ca.phoneCountry.trim() ||
         !ca.phone.trim() ||
+        !ca.nationality.trim() ||
         !ca.academicDesignation.trim() ||
         !ca.affiliation.trim()
       ) {
         setError(
-          `Please complete all mandatory fields for Co-Author #${i + 1} (Name, Email, Phone Number, Academic Designation, and Institution Name).`
+          `Please complete all mandatory fields for Co-Author #${i + 1} (Name, Email, Country & Mobile Number, Nationality, Academic Designation, and Institution Name).`
         );
         return;
       }
-      if (!/^\d{10}$/.test(ca.phone.trim())) {
-        setError(`Co-Author #${i + 1} phone number must be exactly 10 digits.`);
+      if (!isValidPhone(ca.phoneCode, ca.phone.trim())) {
+        setError(
+          ca.phoneCode === '+91'
+            ? `Co-Author #${i + 1} mobile number must be exactly 10 digits for India (+91).`
+            : `Co-Author #${i + 1} mobile number must be 6 to 15 digits.`
+        );
         return;
       }
     }
@@ -529,11 +593,22 @@ export default function SubmitPaperPage() {
           </div>
 
           <div>
-            <label className="portal-label">Abstract *</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+              <label className="portal-label" style={{ marginBottom: 0 }}>Abstract (Max 300 words) *</label>
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: abstractWordCount > 300 ? '#dc2626' : '#64748b',
+                }}
+              >
+                {abstractWordCount} / 300 words
+              </span>
+            </div>
             <textarea
               className="portal-textarea"
               rows={6}
-              placeholder="Paste or type your structured abstract..."
+              placeholder="Paste or type your structured abstract (maximum 300 words)..."
               value={abstract}
               onChange={(e) => setAbstract(e.target.value)}
               required
@@ -541,11 +616,22 @@ export default function SubmitPaperPage() {
           </div>
 
           <div>
-            <label className="portal-label">Keywords (comma-separated, used for reviewer matching) *</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+              <label className="portal-label" style={{ marginBottom: 0 }}>Keywords (comma-separated, max 5) *</label>
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: keywordTags.length > 5 ? '#dc2626' : '#64748b',
+                }}
+              >
+                {keywordTags.length} / 5 keywords
+              </span>
+            </div>
             <input
               type="text"
               className="portal-input"
-              placeholder="e.g. Constitutional Law, AI Governance, Machine Learning, Ethics"
+              placeholder="e.g. Constitutional Law, AI Governance, Machine Learning, Ethics, Privacy"
               value={keywords}
               onChange={(e) => setKeywords(e.target.value)}
               required
@@ -597,18 +683,51 @@ export default function SubmitPaperPage() {
             </div>
 
             <div>
-              <label className="portal-label">Phone Number (10 digits) *</label>
+              <label className="portal-label">Country (with Code) *</label>
+              <select
+                className="portal-select"
+                value={mainAuthor.phoneCountry}
+                onChange={(e) => updateMainAuthor('phoneCountry', e.target.value)}
+                required
+              >
+                {COUNTRY_DIAL_CODES.map((c) => {
+                  const label = `${c.name} (${c.code})`;
+                  return (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label className="portal-label">
+                Mobile Number ({mainAuthor.phoneCode === '+91' ? '10 digits' : '6–15 digits'}) *
+              </label>
               <input
                 type="tel"
                 inputMode="numeric"
-                maxLength={10}
-                pattern="\d{10}"
+                maxLength={mainAuthor.phoneCode === '+91' ? 10 : 15}
                 className="portal-input"
-                placeholder="9876543210"
+                placeholder={mainAuthor.phoneCode === '+91' ? '9876543210' : 'Mobile number'}
                 value={mainAuthor.phone}
                 onChange={(e) => updateMainAuthor('phone', e.target.value)}
                 required
               />
+            </div>
+
+            <div>
+              <label className="portal-label">Author Nationality *</label>
+              <select
+                className="portal-select"
+                value={mainAuthor.nationality}
+                onChange={(e) => updateMainAuthor('nationality', e.target.value)}
+                required
+              >
+                <option value="Indian">Indian</option>
+                <option value="Foreign">Foreign (International)</option>
+              </select>
             </div>
 
             <div>
@@ -641,17 +760,22 @@ export default function SubmitPaperPage() {
         <div className="portal-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.6rem' }}>
             <div>
-              <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>4. Co-Authors (Optional)</h2>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: 700 }}>4. Co-Authors (Optional, Max 2)</h2>
               <p style={{ fontSize: '0.82rem', color: '#64748b' }}>
-                If adding co-authors, Name, Email, Phone Number, Academic Designation, and Institution Name are all mandatory.
+                You can add up to 2 co-authors. All fields are mandatory.
               </p>
             </div>
             <button
               type="button"
               onClick={addCoAuthor}
+              disabled={coAuthors.length >= 2}
               className="portal-btn portal-btn-outline portal-btn-sm"
+              style={{
+                opacity: coAuthors.length >= 2 ? 0.5 : 1,
+                cursor: coAuthors.length >= 2 ? 'not-allowed' : 'pointer',
+              }}
             >
-              + Add Co-Author
+              {coAuthors.length >= 2 ? 'Max 2 Co-Authors Added' : '+ Add Co-Author'}
             </button>
           </div>
 
@@ -710,18 +834,49 @@ export default function SubmitPaperPage() {
                       />
                     </div>
                     <div>
-                      <label className="portal-label">Phone Number (10 digits) *</label>
+                      <label className="portal-label">Country (with Code) *</label>
+                      <select
+                        className="portal-select"
+                        value={author.phoneCountry}
+                        onChange={(e) => updateCoAuthor(idx, 'phoneCountry', e.target.value)}
+                        required
+                      >
+                        {COUNTRY_DIAL_CODES.map((c) => {
+                          const label = `${c.name} (${c.code})`;
+                          return (
+                            <option key={label} value={label}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="portal-label">
+                        Mobile Number ({author.phoneCode === '+91' ? '10 digits' : '6–15 digits'}) *
+                      </label>
                       <input
                         type="tel"
                         inputMode="numeric"
-                        maxLength={10}
-                        pattern="\d{10}"
+                        maxLength={author.phoneCode === '+91' ? 10 : 15}
                         className="portal-input"
-                        placeholder="9876543210"
+                        placeholder={author.phoneCode === '+91' ? '9876543210' : 'Mobile number'}
                         value={author.phone}
                         onChange={(e) => updateCoAuthor(idx, 'phone', e.target.value)}
                         required
                       />
+                    </div>
+                    <div>
+                      <label className="portal-label">Author Nationality *</label>
+                      <select
+                        className="portal-select"
+                        value={author.nationality}
+                        onChange={(e) => updateCoAuthor(idx, 'nationality', e.target.value)}
+                        required
+                      >
+                        <option value="Indian">Indian</option>
+                        <option value="Foreign">Foreign (International)</option>
+                      </select>
                     </div>
                     <div>
                       <label className="portal-label">Academic Designation *</label>

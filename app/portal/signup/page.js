@@ -13,15 +13,19 @@ export default function PortalSignupPage() {
     password: '',
     confirmPassword: '',
   });
+  const [otpSent, setOtpSent] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const update = (field) => (e) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
-  const handleSubmit = async (e) => {
+  const handleSendOtp = async (e) => {
     e.preventDefault();
     setError('');
+    setInfoMessage('');
 
     if (form.password.length < 8) {
       setError('Password must be at least 8 characters long.');
@@ -29,6 +33,42 @@ export default function PortalSignupPage() {
     }
     if (form.password !== form.confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/portal/auth/send-signup-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name,
+          email: form.email,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Could not send verification OTP.');
+      } else {
+        setOtpSent(true);
+        setInfoMessage(data.message || `Verification OTP sent to ${form.email}.`);
+      }
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!otpSent) {
+      return handleSendOtp(e);
+    }
+    setError('');
+
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setError('Please enter the 6-digit OTP sent to your email.');
       return;
     }
 
@@ -42,6 +82,7 @@ export default function PortalSignupPage() {
           email: form.email,
           affiliation: form.affiliation,
           password: form.password,
+          otp: otp.trim(),
         }),
       });
       const data = await res.json();
@@ -101,6 +142,12 @@ export default function PortalSignupPage() {
         {error && (
           <div className="portal-alert error" style={{ marginBottom: '1.25rem' }}>
             <span>{error}</span>
+          </div>
+        )}
+
+        {infoMessage && (
+          <div className="portal-alert success" style={{ marginBottom: '1.25rem' }}>
+            <span>{infoMessage}</span>
           </div>
         )}
 
@@ -166,13 +213,54 @@ export default function PortalSignupPage() {
             </div>
           </div>
 
+          {otpSent && (
+            <div
+              style={{
+                padding: '1rem',
+                borderRadius: '12px',
+                background: '#eef2ff',
+                border: '1px solid #c7d2fe',
+              }}
+            >
+              <label className="portal-label">Enter 6-Digit Email Verification OTP *</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                className="portal-input"
+                placeholder="123456"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+                style={{ letterSpacing: '0.3em', fontWeight: 700, textAlign: 'center', fontSize: '1.1rem' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem', fontSize: '0.78rem' }}>
+                <span style={{ color: '#475569' }}>Sent to {form.email}</span>
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={loading}
+                  style={{ background: 'none', border: 'none', color: '#4f46e5', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                >
+                  Resend OTP
+                </button>
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
             className="portal-btn portal-btn-primary"
             disabled={loading}
             style={{ width: '100%', padding: '0.82rem', fontSize: '0.95rem', marginTop: '0.4rem' }}
           >
-            {loading ? 'Creating Account...' : 'Register & Continue'}
+            {loading
+              ? otpSent
+                ? 'Verifying & Creating Account...'
+                : 'Sending Verification OTP...'
+              : otpSent
+                ? 'Verify OTP & Create Account'
+                : 'Send Verification OTP'}
           </button>
         </form>
 

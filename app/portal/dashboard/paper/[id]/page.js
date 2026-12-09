@@ -247,12 +247,13 @@ export default function SubmitterPaperDetailPage({ params }) {
               <div key={idx} style={{ fontSize: '0.88rem', paddingBottom: '0.5rem', borderBottom: idx < (paper.authors?.length || 0) - 1 ? '1px solid #f1f5f9' : 'none' }}>
                 <div style={{ fontWeight: 700 }}>
                   {a.name} {idx === 0 && <span className="portal-tag">Main Author</span>}
+                  {a.nationality && <span className="portal-tag" style={{ marginLeft: '0.35rem', background: '#eef2ff', color: '#4338ca' }}>{a.nationality}</span>}
                 </div>
                 {a.academicDesignation && (
                   <div style={{ color: '#475569', fontSize: '0.82rem' }}>{a.academicDesignation}</div>
                 )}
                 <div style={{ color: '#64748b', fontSize: '0.82rem' }}>
-                  {a.affiliation || '—'} • {a.email || ''} {a.phone ? `• ${a.phone}` : ''}
+                  {a.affiliation || '—'} • {a.email || ''} {a.phone ? `• ${a.phoneCode ? `${a.phoneCode} ` : ''}${a.phone}` : ''}
                 </div>
               </div>
             ))}

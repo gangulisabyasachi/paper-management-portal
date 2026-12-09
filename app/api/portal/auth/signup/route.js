@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { connectDB } from '@/lib/db';
 import PortalUser from '@/models/PortalUser';
 import { createPortalSession } from '@/lib/portal/session';
+import { verifyAndConsumeOtp } from '@/lib/portal/otp';
 import logActivity from '@/lib/portal/activityLogger';
 
 export async function POST(request) {
@@ -13,10 +14,11 @@ export async function POST(request) {
     const email = body?.email?.toString().trim().toLowerCase();
     const password = body?.password?.toString();
     const affiliation = body?.affiliation?.toString().trim() || '';
+    const otp = body?.otp?.toString().trim();
 
-    if (!name || !email || !password) {
+    if (!name || !email || !password || !otp) {
       return NextResponse.json(
-        { error: 'Name, email, and password are required.' },
+        { error: 'Name, email, password, and 6-digit OTP code are required.' },
         { status: 400 }
       );
     }
@@ -48,6 +50,11 @@ export async function POST(request) {
         { error: 'An account with this email already exists.' },
         { status: 409 }
       );
+    }
+
+    const otpCheck = await verifyAndConsumeOtp(email, 'signup', otp);
+    if (!otpCheck.valid) {
+      return NextResponse.json({ error: otpCheck.error }, { status: 400 });
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);

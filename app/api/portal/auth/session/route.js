@@ -12,7 +12,7 @@ export async function GET() {
 
     await connectDB();
     const user = await PortalUser.findById(session.userId)
-      .select('_id name email role affiliation phone academicDesignation expertise status lastLogin')
+      .select('_id name email role affiliation phoneCountry phoneCode phone academicDesignation expertise status lastLogin')
       .lean();
 
     if (!user || user.status !== 'active') {

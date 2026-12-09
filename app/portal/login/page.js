@@ -97,9 +97,17 @@ export default function PortalLoginPage() {
           </div>
 
           <div>
-            <label className="portal-label" htmlFor="portal-password">
-              Password
-            </label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label className="portal-label" htmlFor="portal-password">
+                Password
+              </label>
+              <Link
+                href="/portal/forgot-password"
+                style={{ fontSize: '0.78rem', fontWeight: 600, color: '#4f46e5', textDecoration: 'none' }}
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div style={{ position: 'relative' }}>
               <input
                 id="portal-password"
