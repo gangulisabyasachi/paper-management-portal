@@ -3,7 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import FileUpload from '../../components/FileUpload';
-import { uploadManuscriptFile } from '@/lib/portal/clientUpload';
+import ScreeningScanner from '../../components/ScreeningScanner';
+import {
+  uploadManuscriptFile,
+  computeFileHash,
+  extractManuscriptText,
+} from '@/lib/portal/clientUpload';
 
 const EMPTY_COAUTHOR = {
   name: '',
@@ -30,9 +35,74 @@ export default function SubmitPaperPage() {
   });
   const [coAuthors, setCoAuthors] = useState([]);
   const [file, setFile] = useState(null);
+  const [screening, setScreening] = useState(false);
+  const [screeningStatus, setScreeningStatus] = useState('');
+  const [screeningResult, setScreeningResult] = useState(null);
+  const [screeningToken, setScreeningToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
   const [error, setError] = useState('');
+
+  const isFormUnlocked = Boolean(screeningResult?.passed && screeningToken);
+
+  const handleFileSelect = (selectedFile) => {
+    setFile(selectedFile);
+    setScreeningResult(null);
+    setScreeningToken('');
+    setError('');
+  };
+
+  const handleCheckAiAndPlag = async () => {
+    setError('');
+    if (!file) {
+      setError('Please select your Word manuscript (.doc or .docx) first.');
+      return;
+    }
+
+    setScreening(true);
+    setScreeningResult(null);
+    setScreeningToken('');
+    try {
+      setScreeningStatus('Reading manuscript text in-memory...');
+      const [text, fileHash] = await Promise.all([
+        extractManuscriptText(file),
+        computeFileHash(file),
+      ]);
+
+      setScreeningStatus('Checking AI (≤ 5%) & Plagiarism (≤ 7%)...');
+      const minScanDelay = new Promise((resolve) => setTimeout(resolve, 25000));
+      const [res] = await Promise.all([
+        fetch('/api/portal/screen-manuscript', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            fileHash,
+            fileName: file.name,
+          }),
+        }),
+        minScanDelay,
+      ]);
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || 'Failed to screen manuscript.');
+        return;
+      }
+
+      setScreeningResult(data);
+      if (data.passed && data.screeningToken) {
+        setScreeningToken(data.screeningToken);
+      } else {
+        setScreeningToken('');
+      }
+    } catch (err) {
+      setError(err?.message || 'Error while screening manuscript.');
+    } finally {
+      setScreening(false);
+      setScreeningStatus('');
+    }
+  };
 
   useEffect(() => {
     async function loadInitial() {
@@ -150,6 +220,13 @@ export default function SubmitPaperPage() {
       return;
     }
 
+    if (!isFormUnlocked) {
+      setError(
+        'Please run "CHECK AI AND PLAGIARISM" and pass both thresholds (AI ≤ 5%, Plagiarism ≤ 7%) before submitting.'
+      );
+      return;
+    }
+
     setSubmitting(true);
     setUploadStatus('Starting upload...');
     try {
@@ -167,6 +244,7 @@ export default function SubmitPaperPage() {
           mainAuthor,
           coAuthors,
           uploadedFile,
+          screeningToken,
         }),
       });
       const data = await res.json();
@@ -202,15 +280,177 @@ export default function SubmitPaperPage() {
       )}
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        {/* Section 1: Target Issue Selection */}
-        <div className="portal-card">
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.35rem' }}>
-            1. Select Target Journal Issue *
-          </h2>
-          <p style={{ fontSize: '0.84rem', color: '#64748b', marginBottom: '1rem' }}>
-            Choose which currently open WISDOM Journal volume & issue you are submitting to.
-          </p>
+        {/* STEP 1: PRE-STORAGE AI & PLAGIARISM SCREENING GATE */}
+        <div
+          className="portal-card"
+          style={{
+            border: isFormUnlocked
+              ? '2px solid #10b981'
+              : screeningResult && !screeningResult.passed
+                ? '2px solid #ef4444'
+                : '2px solid #4f46e5',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+            <div>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+                Step 1: Manuscript Upload &amp; AI / Plagiarism Check *
+              </h2>
+              <p style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                Upload your Word manuscript (.doc or .docx) and click <strong>CHECK AI AND PLAGIARISM</strong>. Your file is screened in-memory before any storage upload. Limits: <strong>AI ≤ 5%</strong> and <strong>Plagiarism ≤ 7%</strong>.
+              </p>
+            </div>
+            <span
+              style={{
+                padding: '0.3rem 0.75rem',
+                borderRadius: '999px',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                background: isFormUnlocked ? '#dcfce7' : '#fef3c7',
+                color: isFormUnlocked ? '#166534' : '#92400e',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {isFormUnlocked ? 'Form Unlocked' : 'Form Locked Until Passed'}
+            </span>
+          </div>
 
+          <FileUpload onFileSelect={handleFileSelect} currentFile={file} />
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+            <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+              {screeningStatus || (file ? 'Click "CHECK AI AND PLAGIARISM" to verify your manuscript.' : 'Select a .doc or .docx file to begin.')}
+            </span>
+            <button
+              type="button"
+              onClick={handleCheckAiAndPlag}
+              disabled={!file || screening}
+              className="portal-btn portal-btn-primary"
+              style={{
+                background: '#4f46e5',
+                opacity: !file || screening ? 0.6 : 1,
+                cursor: !file || screening ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {screening ? 'Checking AI & Plagiarism...' : 'CHECK AI AND PLAGIARISM'}
+            </button>
+          </div>
+
+          {screening && (
+            <ScreeningScanner fileName={file?.name} durationMs={25000} />
+          )}
+
+          {screeningResult && (
+            <div
+              style={{
+                marginTop: '1.15rem',
+                padding: '1rem 1.15rem',
+                borderRadius: '12px',
+                background: screeningResult.passed ? '#f0fdf4' : '#fef2f2',
+                border: `1px solid ${screeningResult.passed ? '#86efac' : '#fecaca'}`,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                <strong style={{ color: screeningResult.passed ? '#166534' : '#991b1b', fontSize: '0.95rem' }}>
+                  {screeningResult.passed
+                    ? 'Screening Passed — All Form Fields Unlocked'
+                    : 'Submission Rejected — Thresholds Exceeded (Form Remains Locked)'}
+                </strong>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
+                <div
+                  style={{
+                    padding: '0.75rem 0.9rem',
+                    borderRadius: '10px',
+                    background: '#ffffff',
+                    border: `1px solid ${screeningResult.aiPercentage <= screeningResult.aiCap ? '#bbf7d0' : '#fca5a5'}`,
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                    AI Content Detected (Max {screeningResult.aiCap}%)
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 800,
+                      color: screeningResult.aiPercentage <= screeningResult.aiCap ? '#15803d' : '#dc2626',
+                      marginTop: '0.15rem',
+                    }}
+                  >
+                    {screeningResult.aiPercentage}%{' '}
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+                      ({screeningResult.aiPercentage <= screeningResult.aiCap ? 'PASS' : 'EXCEEDED'})
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '0.75rem 0.9rem',
+                    borderRadius: '10px',
+                    background: '#ffffff',
+                    border: `1px solid ${screeningResult.plagiarismPercentage <= screeningResult.plagiarismCap ? '#bbf7d0' : '#fca5a5'}`,
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                    Plagiarism Detected (Max {screeningResult.plagiarismCap}%)
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '1.35rem',
+                      fontWeight: 800,
+                      color: screeningResult.plagiarismPercentage <= screeningResult.plagiarismCap ? '#15803d' : '#dc2626',
+                      marginTop: '0.15rem',
+                    }}
+                  >
+                    {screeningResult.plagiarismPercentage}%{' '}
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+                      ({screeningResult.plagiarismPercentage <= screeningResult.plagiarismCap ? 'PASS' : 'EXCEEDED'})
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {!screeningResult.passed && (
+                <p style={{ fontSize: '0.82rem', color: '#991b1b', marginTop: '0.75rem', fontWeight: 500 }}>
+                  Your manuscript was not uploaded to storage. Please revise your document to bring AI ≤ {screeningResult.aiCap}% and Plagiarism ≤ {screeningResult.plagiarismCap}%, then upload and run <strong>CHECK AI AND PLAGIARISM</strong> again.
+                </p>
+              )}
+
+              {Array.isArray(screeningResult.matchedSources) && screeningResult.matchedSources.length > 0 && (
+                <div style={{ marginTop: '0.75rem', fontSize: '0.78rem', color: '#475569' }}>
+                  <strong>Top Similar Sources Found:</strong>
+                  <ul style={{ marginTop: '0.3rem', paddingLeft: '1.1rem' }}>
+                    {screeningResult.matchedSources.map((src, idx) => (
+                      <li key={idx}>
+                        [{src.source}] {src.title} ({src.similarity}% overlap)
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* LOCKED WRAPPER FOR ALL REMAINING FORM SECTIONS */}
+        <fieldset
+          disabled={!isFormUnlocked}
+          style={{
+            border: 'none',
+            padding: 0,
+            margin: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.5rem',
+            opacity: isFormUnlocked ? 1 : 0.45,
+            pointerEvents: isFormUnlocked ? 'auto' : 'none',
+            transition: 'opacity 0.25s ease',
+          }}
+        >
+        {/* Section 1: Active Target Issue (Auto-Synced) */}
+        <div className="portal-card">
           {loadingIssues ? (
             <div className="portal-skeleton" style={{ height: '48px' }} />
           ) : issues.length === 0 ? (
@@ -219,33 +459,57 @@ export default function SubmitPaperPage() {
                 No journal issues are currently open for submission. Please check back soon or contact the editorial office.
               </span>
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <select
-                className="portal-select"
-                value={targetIssueId}
-                onChange={(e) => setTargetIssueId(e.target.value)}
-                required
+          ) : (() => {
+            const activeIssue = issues.find((i) => i._id === targetIssueId) || issues[0];
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
+                }}
               >
-                {issues.map((iss) => {
-                  const label = iss.title || `WISDOM Journal Vol ${iss.volume} Issue ${iss.issue}`;
-                  const deadlineStr = iss.submissionDeadline
-                    ? ` (Deadline: ${new Date(iss.submissionDeadline).toLocaleDateString()})`
-                    : '';
-                  return (
-                    <option key={iss._id} value={iss._id}>
-                      {label}{deadlineStr}
-                    </option>
-                  );
-                })}
-              </select>
-              {issues.find((i) => i._id === targetIssueId)?.description && (
-                <p style={{ fontSize: '0.82rem', color: '#475569' }}>
-                  {issues.find((i) => i._id === targetIssueId).description}
-                </p>
-              )}
-            </div>
-          )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <span
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      borderRadius: '50%',
+                      background: 'var(--portal-success, #059669)',
+                      boxShadow: '0 0 0 4px rgba(5, 150, 105, 0.14)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: '0.95rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      color: 'var(--portal-text-primary, #0f172a)',
+                    }}
+                  >
+                    SUBMITTING TO VOLUME {activeIssue.volume} ISSUE {activeIssue.issue}
+                  </span>
+                </div>
+                {activeIssue.submissionDeadline && (
+                  <span
+                    style={{
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      color: 'var(--portal-primary, #4f46e5)',
+                      background: 'var(--portal-primary-soft, #eef2ff)',
+                      padding: '0.25rem 0.7rem',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    Deadline: {new Date(activeIssue.submissionDeadline).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Section 2: Paper Metadata */}
@@ -490,17 +754,7 @@ export default function SubmitPaperPage() {
           )}
         </div>
 
-        {/* Section 5: Manuscript Upload */}
-        <div className="portal-card">
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.35rem' }}>
-            5. Upload Manuscript (.doc / .docx) *
-          </h2>
-          <p style={{ fontSize: '0.84rem', color: '#64748b', marginBottom: '1rem' }}>
-            Upload your Word manuscript (.doc or .docx). Recommended max size is 5 MB; files over 10 MB are auto-compressed before submitting.
-          </p>
-          <FileUpload onFileSelect={setFile} currentFile={file} />
-        </div>
-
+        {/* Section 5: Final Submission */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.85rem' }}>
           {uploadStatus && (
             <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#4f46e5' }}>
@@ -511,17 +765,19 @@ export default function SubmitPaperPage() {
             type="button"
             onClick={() => router.push('/portal/dashboard')}
             className="portal-btn portal-btn-outline"
+            style={{ pointerEvents: 'auto' }}
           >
             Cancel
           </button>
           <button
             type="submit"
             className="portal-btn portal-btn-primary"
-            disabled={submitting || issues.length === 0}
+            disabled={!isFormUnlocked || submitting || issues.length === 0}
           >
             {submitting ? uploadStatus || 'Submitting...' : 'Submit Manuscript'}
           </button>
         </div>
+        </fieldset>
       </form>
     </div>
   );

@@ -97,6 +97,13 @@ const PaperSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    aiScore: {
+      type: Number,
+    },
+    aiFlagged: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true }
 );

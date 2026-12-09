@@ -10,6 +10,11 @@ import generatePaperId from '@/lib/portal/paperId';
 import { autoAssignReviewers } from '@/lib/portal/autoAssign';
 import logActivity from '@/lib/portal/activityLogger';
 import { uploadBufferToGridFS } from '@/lib/portal/gridfs';
+import {
+  verifyScreeningToken,
+  AI_MAX_PERCENT,
+  PLAGIARISM_MAX_PERCENT,
+} from '@/lib/portal/screening';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -141,6 +146,7 @@ export async function POST(request) {
     let targetIssueId = '';
     let uploadedFileMeta = null;
     let formFile = null;
+    let screeningToken = '';
 
     if (contentType.includes('application/json')) {
       const body = await request.json();
@@ -151,6 +157,7 @@ export async function POST(request) {
       coAuthorsRaw = Array.isArray(body?.coAuthors) ? body.coAuthors : [];
       targetIssueId = (body?.targetIssueId || '').toString().trim();
       uploadedFileMeta = body?.uploadedFile || null;
+      screeningToken = (body?.screeningToken || '').toString().trim();
     } else {
       const formData = await request.formData();
       title = formData.get('title')?.toString().trim() || '';
@@ -168,6 +175,28 @@ export async function POST(request) {
       }
       targetIssueId = formData.get('targetIssueId')?.toString().trim() || '';
       formFile = formData.get('file');
+      screeningToken = formData.get('screeningToken')?.toString().trim() || '';
+    }
+
+    if (!screeningToken) {
+      return NextResponse.json(
+        { error: 'Manuscript must pass AI (≤ 5%) and Plagiarism (≤ 7%) screening before submission.' },
+        { status: 403 }
+      );
+    }
+
+    const screeningPayload = await verifyScreeningToken(screeningToken);
+    if (
+      !screeningPayload ||
+      screeningPayload.userId !== session.userId ||
+      !screeningPayload.passed ||
+      Number(screeningPayload.aiPercentage) > AI_MAX_PERCENT ||
+      Number(screeningPayload.plagiarismPercentage) > PLAGIARISM_MAX_PERCENT
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid or failed AI/Plagiarism screening token. Please re-run CHECK AI AND PLAGIARISM.' },
+        { status: 403 }
+      );
     }
 
     if (!title || !abstract || !targetIssueId || (!uploadedFileMeta && !formFile)) {
@@ -388,6 +417,10 @@ export async function POST(request) {
       status: 'submitted',
       files: [fileEntry],
       currentVersion: 1,
+      aiScore: Number(screeningPayload.aiPercentage),
+      aiFlagged: false,
+      plagiarismScore: Number(screeningPayload.plagiarismPercentage),
+      plagiarismFlagged: false,
     });
 
     const headerList = await headers();
