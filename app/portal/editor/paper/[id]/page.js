@@ -146,14 +146,18 @@ export default function EditorPaperDetailPage({ params }) {
         <Link href="/portal/editor" className="portal-btn portal-btn-outline portal-btn-sm">
           ← Back to Editor Desk
         </Link>
-        <a
-          href={`/api/portal/papers/${paper._id}/download`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="portal-btn portal-btn-primary portal-btn-sm"
-        >
-          Download Manuscript (v{paper.currentVersion})
-        </a>
+        {paper.files?.length > 0 && !paper.filesDeleted ? (
+          <a
+            href={`/api/portal/papers/${paper._id}/download`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="portal-btn portal-btn-primary portal-btn-sm"
+          >
+            Download Manuscript (v{paper.currentVersion})
+          </a>
+        ) : (
+          <span className="portal-badge withdrawn">Files Deleted / Unavailable</span>
+        )}
       </div>
 
       {msg && <div className="portal-alert success"><span>{msg}</span></div>}
@@ -341,19 +345,25 @@ export default function EditorPaperDetailPage({ params }) {
       {/* Version History */}
       <div className="portal-card">
         <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.75rem' }}>Manuscript Version History</h3>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
-          {(paper.files || []).map((f) => (
-            <a
-              key={f.version}
-              href={`/api/portal/papers/${paper._id}/download?version=${f.version}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="portal-btn portal-btn-outline portal-btn-sm"
-            >
-              Version {f.version} ({f.originalName})
-            </a>
-          ))}
-        </div>
+        {paper.filesDeleted || (paper.files || []).length === 0 ? (
+          <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
+            Manuscript files have been deleted from storage and are no longer accessible.
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
+            {(paper.files || []).map((f) => (
+              <a
+                key={f.version}
+                href={`/api/portal/papers/${paper._id}/download?version=${f.version}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="portal-btn portal-btn-outline portal-btn-sm"
+              >
+                Version {f.version} ({f.originalName})
+              </a>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Discussion Thread */}

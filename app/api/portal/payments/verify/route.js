@@ -6,7 +6,10 @@ import PaymentOrder from '@/models/PaymentOrder';
 import PortalUser from '@/models/PortalUser';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
-import { sendPaymentReceiptEmail } from '@/lib/portal/email';
+import {
+  sendPaymentReceiptEmail,
+  sendOwnerPaymentPlainEmail,
+} from '@/lib/portal/email';
 
 export async function POST(request) {
   try {
@@ -118,6 +121,13 @@ export async function POST(request) {
         shippingAddresses: order.shippingAddresses,
       };
 
+      const ownerEmail =
+        process.env.OWNER_NOTIFY_EMAIL || 'ganguli.sabyasachi2705@gmail.com';
+      const firstAuthor = paper?.authors?.[0] || {};
+      const contactStr = firstAuthor.phone
+        ? `${firstAuthor.phoneCode ? `${firstAuthor.phoneCode} ` : ''}${firstAuthor.phone}`
+        : '-';
+
       await Promise.allSettled([
         authorRecipients.length > 0
           ? sendPaymentReceiptEmail({
@@ -130,6 +140,27 @@ export async function POST(request) {
           ...sharedPayload,
           to: editorialEmail,
           isEditorialCopy: true,
+        }),
+        sendOwnerPaymentPlainEmail({
+          to: ownerEmail,
+          paidAt: order.paidAt,
+          paperId: order.paperId,
+          title: paper?.title || order.paperId,
+          name: user?.name || firstAuthor.name,
+          email: user?.email || firstAuthor.email,
+          contact: contactStr,
+          nationalityTier: order.nationalityTier,
+          includeApc: order.includeApc,
+          apcAmount: order.apcAmount,
+          hardcopyCount: order.hardcopyCount,
+          hardcopyAmount: order.hardcopyAmount,
+          postageAmount: order.postageAmount,
+          totalAmount: order.totalAmount,
+          orderId: razorpay_order_id,
+          paymentId: razorpay_payment_id,
+          signature: razorpay_signature,
+          shippingAddress: order.shippingAddress,
+          shippingAddresses: order.shippingAddresses,
         }),
       ]);
     } catch (emailErr) {

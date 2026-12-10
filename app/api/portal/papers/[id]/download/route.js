@@ -57,6 +57,13 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (paper.filesDeleted || !(paper.files || []).length) {
+      return NextResponse.json(
+        { error: 'Manuscript files have been deleted and are no longer accessible.' },
+        { status: 404 }
+      );
+    }
+
     const targetVersion = versionParam
       ? parseInt(versionParam, 10)
       : paper.currentVersion;

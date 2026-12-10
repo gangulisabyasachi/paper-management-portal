@@ -100,14 +100,18 @@ export default function SubmitterPaperDetailPage({ params }) {
         <Link href="/portal/dashboard" className="portal-btn portal-btn-outline portal-btn-sm">
           ← Back to My Submissions
         </Link>
-        <a
-          href={`/api/portal/papers/${paper._id}/download`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="portal-btn portal-btn-primary portal-btn-sm"
-        >
-          Download Manuscript (v{paper.currentVersion})
-        </a>
+        {paper.files?.length > 0 && !paper.filesDeleted ? (
+          <a
+            href={`/api/portal/papers/${paper._id}/download`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="portal-btn portal-btn-primary portal-btn-sm"
+          >
+            Download Manuscript (v{paper.currentVersion})
+          </a>
+        ) : (
+          <span className="portal-badge withdrawn">Files Deleted / Unavailable</span>
+        )}
       </div>
 
       {justSubmitted && (
@@ -348,26 +352,32 @@ export default function SubmitterPaperDetailPage({ params }) {
 
         <div className="portal-card">
           <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.75rem' }}>Manuscript Version History</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            {(paper.files || []).slice().reverse().map((f) => (
-              <div key={f.version} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.75rem', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Version {f.version}</div>
-                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                    {f.originalName} • {f.uploadedAt ? new Date(f.uploadedAt).toLocaleDateString() : ''}
+          {paper.filesDeleted || (paper.files || []).length === 0 ? (
+            <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
+              Manuscript files have been deleted from storage and are no longer accessible.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {(paper.files || []).slice().reverse().map((f) => (
+                <div key={f.version} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.75rem', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Version {f.version}</div>
+                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                      {f.originalName} • {f.uploadedAt ? new Date(f.uploadedAt).toLocaleDateString() : ''}
+                    </div>
                   </div>
+                  <a
+                    href={`/api/portal/papers/${paper._id}/download?version=${f.version}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="portal-btn portal-btn-outline portal-btn-sm"
+                  >
+                    Download
+                  </a>
                 </div>
-                <a
-                  href={`/api/portal/papers/${paper._id}/download?version=${f.version}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="portal-btn portal-btn-outline portal-btn-sm"
-                >
-                  Download
-                </a>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

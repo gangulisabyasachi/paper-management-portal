@@ -70,14 +70,18 @@ export default function ReviewerPaperReviewPage({ params }) {
           {review.deadline && review.status !== 'completed' && (
             <DeadlineCountdown deadline={review.deadline} />
           )}
-          <a
-            href={`/api/portal/papers/${paper._id}/download`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="portal-btn portal-btn-primary portal-btn-sm"
-          >
-            Download Manuscript (v{paper.currentVersion})
-          </a>
+          {paper.files?.length > 0 && !paper.filesDeleted ? (
+            <a
+              href={`/api/portal/papers/${paper._id}/download`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="portal-btn portal-btn-primary portal-btn-sm"
+            >
+              Download Manuscript (v{paper.currentVersion})
+            </a>
+          ) : (
+            <span className="portal-badge withdrawn">Files Deleted / Unavailable</span>
+          )}
         </div>
       </div>
 

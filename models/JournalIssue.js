@@ -16,7 +16,7 @@ const JournalIssueSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['open', 'closed', 'archived'],
+      enum: ['open', 'closed', 'archived', 'inactive'],
       default: 'open',
     },
     submissionDeadline: {
@@ -35,6 +35,14 @@ const JournalIssueSchema = new mongoose.Schema(
     },
     publishedDate: {
       type: Date,
+    },
+    filesPurged: {
+      type: Boolean,
+      default: false,
+    },
+    filesPurgedAt: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }

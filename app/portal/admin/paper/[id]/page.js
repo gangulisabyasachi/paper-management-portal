@@ -173,14 +173,18 @@ export default function AdminPaperDetailPage({ params }) {
         <Link href="/portal/admin/submissions" className="portal-btn portal-btn-outline portal-btn-sm">
           ← Back to All Submissions
         </Link>
-        <a
-          href={`/api/portal/papers/${paper._id}/download`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="portal-btn portal-btn-primary portal-btn-sm"
-        >
-          Download Manuscript (v{paper.currentVersion})
-        </a>
+        {paper.files?.length > 0 && !paper.filesDeleted ? (
+          <a
+            href={`/api/portal/papers/${paper._id}/download`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="portal-btn portal-btn-primary portal-btn-sm"
+          >
+            Download Manuscript (v{paper.currentVersion})
+          </a>
+        ) : (
+          <span className="portal-badge withdrawn">Files Deleted / Unavailable</span>
+        )}
       </div>
 
       {msg && <div className="portal-alert success"><span>{msg}</span></div>}
@@ -400,19 +404,25 @@ export default function AdminPaperDetailPage({ params }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.25rem' }}>
         <div className="portal-card">
           <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.75rem' }}>Manuscript Version History</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-            {(paper.files || []).slice().reverse().map((f) => (
-              <div key={f.version} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.75rem', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Version {f.version}</div>
-                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{f.originalName}</div>
+          {paper.filesDeleted || (paper.files || []).length === 0 ? (
+            <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
+              Manuscript files have been deleted from storage and are no longer accessible.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {(paper.files || []).slice().reverse().map((f) => (
+                <div key={f.version} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.6rem 0.75rem', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Version {f.version}</div>
+                    <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{f.originalName}</div>
+                  </div>
+                  <a href={`/api/portal/papers/${paper._id}/download?version=${f.version}`} target="_blank" rel="noopener noreferrer" className="portal-btn portal-btn-outline portal-btn-sm">
+                    Download
+                  </a>
                 </div>
-                <a href={`/api/portal/papers/${paper._id}/download?version=${f.version}`} target="_blank" rel="noopener noreferrer" className="portal-btn portal-btn-outline portal-btn-sm">
-                  Download
-                </a>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="portal-card">

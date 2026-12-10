@@ -34,6 +34,7 @@ const NAV_BY_ROLE = {
     { section: 'Journal Operations' },
     { label: 'Manage Issues', href: '/portal/admin/issues', icon: 'book' },
     { label: 'Manage Reviewers', href: '/portal/admin/reviewers', icon: 'users' },
+    { label: 'Payments & Orders', href: '/portal/admin/payments', icon: 'card' },
     { label: 'All Users & Roles', href: '/portal/admin/users', icon: 'shield' },
     { section: 'Governance' },
     { label: 'Activity Log', href: '/portal/admin/activity-log', icon: 'scroll' },
@@ -114,6 +115,13 @@ function NavIcon({ name }) {
           <circle cx="9" cy="7" r="4" />
           <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+    case 'card':
+      return (
+        <svg {...props}>
+          <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+          <line x1="1" y1="10" x2="23" y2="10" />
         </svg>
       );
     case 'shield':

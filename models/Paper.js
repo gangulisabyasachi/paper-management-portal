@@ -123,6 +123,14 @@ const PaperSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    filesDeleted: {
+      type: Boolean,
+      default: false,
+    },
+    filesDeletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

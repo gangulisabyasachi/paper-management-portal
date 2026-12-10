@@ -24,6 +24,8 @@ export default function AdminIssuesPage() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -107,16 +109,61 @@ export default function AdminIssuesPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this empty issue?')) return;
+  const handleToggleInactive = async (iss) => {
+    const nextStatus = iss.status === 'inactive' ? 'open' : 'inactive';
     setNotice('');
-    const res = await fetch(`/api/portal/admin/issues/${id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/portal/admin/issues/${iss._id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: nextStatus }),
+    });
     const data = await res.json();
     if (!res.ok) {
-      setNotice(data.error || 'Could not delete issue.');
+      setNotice(data.error || 'Could not update issue status.');
     } else {
-      setNotice('Issue deleted.');
+      setNotice(
+        nextStatus === 'inactive'
+          ? 'Issue marked as inactive.'
+          : 'Issue marked as open/active.'
+      );
       await loadData();
+    }
+  };
+
+  const handleDelete = (iss) => {
+    setDeleteTarget(iss);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const iss = deleteTarget;
+    const hasPapers = (iss.paperCount || 0) > 0;
+    const alertMsg = hasPapers
+      ? `FINAL CONFIRMATION: Permanently delete all paper PDFs/manuscript files for "${iss.title || `Vol ${iss.volume} Issue ${iss.issue}`}" from the file storage server?\n\nThis cannot be undone.`
+      : `FINAL CONFIRMATION: Permanently delete empty issue "${iss.title || `Vol ${iss.volume} Issue ${iss.issue}`}"?`;
+
+    if (!window.confirm(alertMsg)) return;
+
+    setDeleting(true);
+    setNotice('');
+    try {
+      const res = await fetch(`/api/portal/admin/issues/${iss._id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice(data.error || 'Could not delete issue.');
+      } else if (data.deletedIssue) {
+        setNotice('Issue deleted.');
+        setDeleteTarget(null);
+        await loadData();
+      } else {
+        setNotice(
+          `Deleted ${data.deletedFilesCount || 0} manuscript file(s) across ${data.papersAffected || 0} paper(s). Issue marked inactive and paper details preserved.`
+        );
+        setDeleteTarget(null);
+        await loadData();
+      }
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -167,6 +214,21 @@ export default function AdminIssuesPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem', color: '#64748b', background: '#f8fafc', padding: '0.75rem', borderRadius: '10px' }}>
                 <div>
                   <strong>Submissions:</strong> {iss.paperCount || 0} paper(s)
+                  {iss.filesPurged && (
+                    <span
+                      style={{
+                        marginLeft: '0.45rem',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        color: '#dc2626',
+                        background: '#fee2e2',
+                        padding: '0.1rem 0.45rem',
+                        borderRadius: '999px',
+                      }}
+                    >
+                      Files Deleted
+                    </span>
+                  )}
                 </div>
                 <div>
                   <strong>Submission Deadline:</strong>{' '}
@@ -182,17 +244,28 @@ export default function AdminIssuesPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: 'auto' }}>
-                {iss.paperCount === 0 && (
-                  <button
-                    type="button"
-                    className="portal-btn portal-btn-ghost portal-btn-sm"
-                    style={{ color: '#dc2626' }}
-                    onClick={() => handleDelete(iss._id)}
-                  >
-                    Delete
-                  </button>
-                )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: 'auto', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="portal-btn portal-btn-outline portal-btn-sm"
+                  style={{
+                    color: iss.status === 'inactive' ? '#059669' : '#d97706',
+                    borderColor: iss.status === 'inactive' ? '#a7f3d0' : '#fde68a',
+                  }}
+                  onClick={() => handleToggleInactive(iss)}
+                >
+                  {iss.status === 'inactive' ? 'Make Active' : 'Make Inactive'}
+                </button>
+                <button
+                  type="button"
+                  className="portal-btn portal-btn-ghost portal-btn-sm"
+                  style={{ color: '#dc2626', opacity: iss.filesPurged ? 0.5 : 1 }}
+                  disabled={Boolean(iss.filesPurged)}
+                  onClick={() => handleDelete(iss)}
+                  title={iss.filesPurged ? 'Paper files already deleted' : 'Delete issue / purge paper files'}
+                >
+                  {iss.filesPurged ? 'Files Deleted' : 'Delete'}
+                </button>
                 <button
                   type="button"
                   className="portal-btn portal-btn-outline portal-btn-sm"
@@ -292,6 +365,7 @@ export default function AdminIssuesPage() {
                 onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
               >
                 <option value="open">Open for Submissions</option>
+                <option value="inactive">Inactive</option>
                 <option value="closed">Closed</option>
                 <option value="archived">Archived</option>
               </select>
@@ -322,6 +396,49 @@ export default function AdminIssuesPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        title="Confirm Delete"
+      >
+        {deleteTarget && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div
+              className="portal-alert warning"
+              style={{ margin: 0 }}
+            >
+              <span>
+                {(deleteTarget.paperCount || 0) > 0
+                  ? `This will permanently delete all paper PDFs/manuscript files (${deleteTarget.paperCount} paper(s)) for "${deleteTarget.title || `Vol ${deleteTarget.volume} Issue ${deleteTarget.issue}`}" from the file storage server. Paper metadata, author details, and issue details will be kept, but files will no longer be accessible.`
+                  : `This will permanently delete the empty issue "${deleteTarget.title || `Vol ${deleteTarget.volume} Issue ${deleteTarget.issue}`}".`}
+              </span>
+            </div>
+            <p style={{ fontSize: '0.88rem', color: '#475569', margin: 0 }}>
+              Click <strong>Proceed to Final Confirmation</strong> below. You will be asked for a second confirmation in a browser alert before any deletion occurs.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                className="portal-btn portal-btn-outline"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="portal-btn portal-btn-primary"
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                disabled={deleting}
+                onClick={confirmDelete}
+              >
+                {deleting ? 'Deleting...' : 'Proceed to Final Confirmation'}
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
