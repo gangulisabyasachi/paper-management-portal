@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import Paper from '@/models/Paper';
+import JournalIssue from '@/models/JournalIssue';
+import PortalUser from '@/models/PortalUser';
 import Review from '@/models/Review';
 import Discussion from '@/models/Discussion';
 import ActivityLog from '@/models/ActivityLog';
+import PaymentOrder from '@/models/PaymentOrder';
 import { verifyPortalSession } from '@/lib/portal/session';
 import { canManagePaper } from '@/lib/portal/permissions';
 import logActivity from '@/lib/portal/activityLogger';
@@ -97,11 +100,22 @@ export async function GET(request, { params }) {
         .lean();
     }
 
+    let paymentOrders = [];
+    if (['admin', 'editor', 'submitter'].includes(session.role)) {
+      paymentOrders = await PaymentOrder.find({
+        paper: id,
+        status: 'paid',
+      })
+        .sort({ paidAt: -1 })
+        .lean();
+    }
+
     return NextResponse.json({
       paper,
       reviews,
       discussion: discussion || { paper: id, messages: [] },
       activityLogs,
+      paymentOrders,
     });
   } catch (error) {
     console.error('GET /api/portal/papers/[id] error:', error);

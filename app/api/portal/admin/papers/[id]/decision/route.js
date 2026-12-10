@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import Paper from '@/models/Paper';
+import PortalUser from '@/models/PortalUser';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
 import { sendDecisionEmail } from '@/lib/portal/email';

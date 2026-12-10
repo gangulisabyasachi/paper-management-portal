@@ -112,6 +112,17 @@ const PaperSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    apcPaid: {
+      type: Boolean,
+      default: false,
+    },
+    apcPaidAt: {
+      type: Date,
+    },
+    hardcopyOrderedCount: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );

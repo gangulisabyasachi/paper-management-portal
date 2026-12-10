@@ -15,6 +15,7 @@ export default function AdminPaperDetailPage({ params }) {
 
   const [paper, setPaper] = useState(null);
   const [reviews, setReviews] = useState([]);
+  const [paymentOrders, setPaymentOrders] = useState([]);
   const [discussion, setDiscussion] = useState(null);
   const [activityLogs, setActivityLogs] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
@@ -51,6 +52,7 @@ export default function AdminPaperDetailPage({ params }) {
       } else {
         setPaper(pData.paper);
         setReviews(pData.reviews || []);
+        setPaymentOrders(pData.paymentOrders || []);
         setDiscussion(pData.discussion);
         setActivityLogs(pData.activityLogs || []);
         setCurrentUser(sessData.user);
@@ -225,6 +227,53 @@ export default function AdminPaperDetailPage({ params }) {
       </div>
 
       <StatusTracker currentStatus={paper.status} />
+
+      {/* Payments & Hardcopy Orders */}
+      {(paper.apcPaid || paymentOrders.length > 0) && (
+        <div className="portal-card" style={{ borderLeft: '4px solid #059669' }}>
+          <h2 style={{ fontSize: '1.05rem', fontWeight: 700, marginBottom: '0.75rem', color: '#065f46' }}>
+            APC Payments &amp; Hardcopy Orders
+          </h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            {paymentOrders.map((ord) => (
+              <div
+                key={ord._id}
+                style={{
+                  padding: '0.75rem 0.9rem',
+                  borderRadius: '10px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  fontSize: '0.84rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <span>
+                    <strong>₹{ord.totalAmount}</strong> ({ord.nationalityTier}) —{' '}
+                    {ord.includeApc ? 'Digital APC' : ''}
+                    {ord.includeApc && ord.hardcopyCount > 0 ? ' + ' : ''}
+                    {ord.hardcopyCount > 0 ? `${ord.hardcopyCount} Hardcopy` : ''}
+                    {ord.postageAmount > 0 ? ` (+₹${ord.postageAmount} Postage)` : ''}
+                  </span>
+                  <span style={{ fontFamily: 'monospace', color: '#64748b' }}>
+                    {ord.razorpayPaymentId}
+                  </span>
+                </div>
+                {ord.hardcopyCount > 0 && (ord.shippingAddresses?.length > 0 || ord.shippingAddress) && (
+                  <div style={{ marginTop: '0.45rem', color: '#475569', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    {(ord.shippingAddresses?.length > 0 ? ord.shippingAddresses : [ord.shippingAddress]).map((addr, ai) => (
+                      <div key={ai}>
+                        Book #{ai + 1} Ship to: <strong>{addr.recipientName}</strong>, {addr.addressLine},{' '}
+                        {addr.city}, {addr.state} {addr.postalCode},{' '}
+                        {addr.country} ({addr.phoneCode} {addr.phone})
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Reviewers & Reviews */}
       <div className="portal-card">

@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import StatusBadge from '../../../components/StatusBadge';
 import StatusTracker from '../../../components/StatusTracker';
 import FileUpload from '../../../components/FileUpload';
+import PayJournalModal from '../../../components/PayJournalModal';
 import { uploadManuscriptFile } from '@/lib/portal/clientUpload';
 
 export default function SubmitterPaperDetailPage({ params }) {
@@ -15,6 +16,9 @@ export default function SubmitterPaperDetailPage({ params }) {
 
   const [paper, setPaper] = useState(null);
   const [reviews, setReviews] = useState([]);
+  const [paymentOrders, setPaymentOrders] = useState([]);
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [revisionFile, setRevisionFile] = useState(null);
@@ -30,6 +34,7 @@ export default function SubmitterPaperDetailPage({ params }) {
       } else {
         setPaper(data.paper);
         setReviews(data.reviews || []);
+        setPaymentOrders(data.paymentOrders || []);
       }
     } catch {
       setError('Network error loading manuscript.');
@@ -120,6 +125,12 @@ export default function SubmitterPaperDetailPage({ params }) {
         </div>
       )}
 
+      {paymentNotice && (
+        <div className="portal-alert success">
+          <span>{paymentNotice}</span>
+        </div>
+      )}
+
       <div className="portal-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.85rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -165,6 +176,81 @@ export default function SubmitterPaperDetailPage({ params }) {
           </p>
         </div>
       )}
+
+      {/* Accepted Paper: PAY APC AND/OR GET YOUR JOURNAL */}
+      {paper.status === 'accepted' && (
+        <div
+          className="portal-card"
+          style={{
+            border: '2px solid #059669',
+            background: 'linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+            <div>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#065f46', marginBottom: '0.25rem' }}>
+                Publication &amp; Hardcopy Journal Checkout
+              </h2>
+              <p style={{ fontSize: '0.84rem', color: '#047857' }}>
+                {paper.apcPaid
+                  ? 'Digital APC is paid. You can still order printed journal hardcopies if needed.'
+                  : 'Your paper has been accepted! Complete your Digital APC payment and/or order printed hardcopy books.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPayModalOpen(true)}
+              className="portal-btn portal-btn-primary"
+              style={{ background: '#059669', fontWeight: 800 }}
+            >
+              PAY APC AND/OR GET YOUR JOURNAL
+            </button>
+          </div>
+
+          {paymentOrders.length > 0 && (
+            <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid #a7f3d0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <strong style={{ fontSize: '0.82rem', color: '#065f46' }}>Completed Payments &amp; Orders:</strong>
+              {paymentOrders.map((ord) => (
+                <div
+                  key={ord._id}
+                  style={{
+                    padding: '0.6rem 0.85rem',
+                    borderRadius: '8px',
+                    background: '#ffffff',
+                    border: '1px solid #bbf7d0',
+                    fontSize: '0.82rem',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <span>
+                    <strong>₹{ord.totalAmount}</strong> —{' '}
+                    {ord.includeApc ? 'Digital APC' : ''}
+                    {ord.includeApc && ord.hardcopyCount > 0 ? ' + ' : ''}
+                    {ord.hardcopyCount > 0 ? `${ord.hardcopyCount} Hardcopy` : ''}
+                    {ord.postageAmount > 0 ? ` (+₹${ord.postageAmount} Postage)` : ''}
+                  </span>
+                  <span style={{ color: '#64748b', fontFamily: 'monospace' }}>
+                    Payment ID: {ord.razorpayPaymentId}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <PayJournalModal
+        isOpen={payModalOpen}
+        onClose={() => setPayModalOpen(false)}
+        paper={paper}
+        onPaymentSuccess={async () => {
+          setPaymentNotice('Payment verified and confirmed! A receipt has been sent to your email.');
+          await loadPaper();
+        }}
+      />
 
       {/* Upload Revision (only when revisions_requested) */}
       {paper.status === 'revisions_requested' && (
