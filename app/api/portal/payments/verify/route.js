@@ -98,13 +98,12 @@ export async function POST(request) {
     try {
       const user = await PortalUser.findById(order.user).select('name email').lean();
       const authorEmails = (paper?.authors || []).map((a) => a.email);
-      const recipients = Array.from(
-        new Set(
-          [user?.email, ...authorEmails, process.env.ADMIN_NOTIFY_EMAIL].filter(Boolean)
-        )
+      const authorRecipients = Array.from(
+        new Set([user?.email, ...authorEmails].filter(Boolean))
       );
-      await sendPaymentReceiptEmail({
-        to: recipients,
+      const editorialEmail = process.env.ADMIN_NOTIFY_EMAIL || 'editorial@wisdomj.in';
+
+      const sharedPayload = {
         name: user?.name || paper?.authors?.[0]?.name,
         paperId: order.paperId,
         title: paper?.title || order.paperId,
@@ -116,7 +115,23 @@ export async function POST(request) {
         postageAmount: order.postageAmount,
         totalAmount: order.totalAmount,
         shippingAddress: order.shippingAddress,
-      });
+        shippingAddresses: order.shippingAddresses,
+      };
+
+      await Promise.allSettled([
+        authorRecipients.length > 0
+          ? sendPaymentReceiptEmail({
+              ...sharedPayload,
+              to: authorRecipients,
+              isEditorialCopy: false,
+            })
+          : Promise.resolve(),
+        sendPaymentReceiptEmail({
+          ...sharedPayload,
+          to: editorialEmail,
+          isEditorialCopy: true,
+        }),
+      ]);
     } catch (emailErr) {
       console.warn('Payment receipt email warning:', emailErr?.message);
     }
