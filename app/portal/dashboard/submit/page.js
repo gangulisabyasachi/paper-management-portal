@@ -9,7 +9,90 @@ import {
   computeFileHash,
   extractManuscriptText,
 } from '@/lib/portal/clientUpload';
-import { COUNTRY_DIAL_CODES } from '@/lib/portal/countries';
+import { COUNTRY_DIAL_CODES, ELIGIBLE_NATIONALITIES } from '@/lib/portal/countries';
+
+const COUNTRY_CODE_LABELS = COUNTRY_DIAL_CODES.map((c) => `${c.name} (${c.code})`);
+
+function SearchableOptionSelect({ value, options, placeholder, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const filtered = options.filter((opt) =>
+    opt.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <input
+        type="text"
+        className="portal-input"
+        value={open ? query : value}
+        placeholder={placeholder}
+        onFocus={() => {
+          setQuery('');
+          setOpen(true);
+        }}
+        onBlur={() => {
+          setTimeout(() => setOpen(false), 160);
+        }}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+        }}
+        required
+      />
+      {open && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            left: 0,
+            right: 0,
+            maxHeight: '200px',
+            overflowY: 'auto',
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '10px',
+            boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+            zIndex: 50,
+          }}
+        >
+          {filtered.length === 0 ? (
+            <div style={{ padding: '0.6rem 0.85rem', fontSize: '0.84rem', color: '#94a3b8' }}>
+              No matching option found.
+            </div>
+          ) : (
+            filtered.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onChange(opt);
+                  setQuery('');
+                  setOpen(false);
+                }}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '0.55rem 0.85rem',
+                  border: 'none',
+                  background: opt === value ? '#eef2ff' : 'transparent',
+                  color: '#0f172a',
+                  fontSize: '0.86rem',
+                  fontWeight: opt === value ? 700 : 500,
+                  cursor: 'pointer',
+                }}
+              >
+                {opt}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const EMPTY_COAUTHOR = {
   name: '',
@@ -17,7 +100,7 @@ const EMPTY_COAUTHOR = {
   phoneCountry: 'India (+91)',
   phoneCode: '+91',
   phone: '',
-  nationality: 'Indian',
+  nationality: 'India',
   academicDesignation: '',
   affiliation: '',
 };
@@ -36,7 +119,7 @@ export default function SubmitPaperPage() {
     phoneCountry: 'India (+91)',
     phoneCode: '+91',
     phone: '',
-    nationality: 'Indian',
+    nationality: 'India',
     academicDesignation: '',
     affiliation: '',
   });
@@ -136,7 +219,7 @@ export default function SubmitPaperPage() {
             phoneCountry: prev.phoneCountry || sessData.user.phoneCountry || 'India (+91)',
             phoneCode: prev.phoneCode || sessData.user.phoneCode || '+91',
             phone: prev.phone || sessData.user.phone || '',
-            nationality: prev.nationality || 'Indian',
+            nationality: prev.nationality || 'India',
             academicDesignation:
               prev.academicDesignation || sessData.user.academicDesignation || '',
             affiliation: prev.affiliation || sessData.user.affiliation || '',
@@ -684,21 +767,12 @@ export default function SubmitPaperPage() {
 
             <div>
               <label className="portal-label">Country (with Code) *</label>
-              <select
-                className="portal-select"
+              <SearchableOptionSelect
                 value={mainAuthor.phoneCountry}
-                onChange={(e) => updateMainAuthor('phoneCountry', e.target.value)}
-                required
-              >
-                {COUNTRY_DIAL_CODES.map((c) => {
-                  const label = `${c.name} (${c.code})`;
-                  return (
-                    <option key={label} value={label}>
-                      {label}
-                    </option>
-                  );
-                })}
-              </select>
+                options={COUNTRY_CODE_LABELS}
+                placeholder="Search country or code..."
+                onChange={(val) => updateMainAuthor('phoneCountry', val)}
+              />
             </div>
 
             <div>
@@ -719,15 +793,12 @@ export default function SubmitPaperPage() {
 
             <div>
               <label className="portal-label">Author Nationality *</label>
-              <select
-                className="portal-select"
+              <SearchableOptionSelect
                 value={mainAuthor.nationality}
-                onChange={(e) => updateMainAuthor('nationality', e.target.value)}
-                required
-              >
-                <option value="Indian">Indian</option>
-                <option value="Foreign">Foreign (International)</option>
-              </select>
+                options={ELIGIBLE_NATIONALITIES}
+                placeholder="Search country..."
+                onChange={(val) => updateMainAuthor('nationality', val)}
+              />
             </div>
 
             <div>
@@ -835,21 +906,12 @@ export default function SubmitPaperPage() {
                     </div>
                     <div>
                       <label className="portal-label">Country (with Code) *</label>
-                      <select
-                        className="portal-select"
+                      <SearchableOptionSelect
                         value={author.phoneCountry}
-                        onChange={(e) => updateCoAuthor(idx, 'phoneCountry', e.target.value)}
-                        required
-                      >
-                        {COUNTRY_DIAL_CODES.map((c) => {
-                          const label = `${c.name} (${c.code})`;
-                          return (
-                            <option key={label} value={label}>
-                              {label}
-                            </option>
-                          );
-                        })}
-                      </select>
+                        options={COUNTRY_CODE_LABELS}
+                        placeholder="Search country or code..."
+                        onChange={(val) => updateCoAuthor(idx, 'phoneCountry', val)}
+                      />
                     </div>
                     <div>
                       <label className="portal-label">
@@ -868,15 +930,12 @@ export default function SubmitPaperPage() {
                     </div>
                     <div>
                       <label className="portal-label">Author Nationality *</label>
-                      <select
-                        className="portal-select"
+                      <SearchableOptionSelect
                         value={author.nationality}
-                        onChange={(e) => updateCoAuthor(idx, 'nationality', e.target.value)}
-                        required
-                      >
-                        <option value="Indian">Indian</option>
-                        <option value="Foreign">Foreign (International)</option>
-                      </select>
+                        options={ELIGIBLE_NATIONALITIES}
+                        placeholder="Search country..."
+                        onChange={(val) => updateCoAuthor(idx, 'nationality', val)}
+                      />
                     </div>
                     <div>
                       <label className="portal-label">Academic Designation *</label>

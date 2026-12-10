@@ -10,6 +10,7 @@ import generatePaperId from '@/lib/portal/paperId';
 import { autoAssignReviewers } from '@/lib/portal/autoAssign';
 import logActivity from '@/lib/portal/activityLogger';
 import { uploadBufferToGridFS } from '@/lib/portal/gridfs';
+import { RESTRICTED_COUNTRIES } from '@/lib/portal/countries';
 import { sendSubmissionConfirmationEmail } from '@/lib/portal/email';
 import {
   verifyScreeningToken,
@@ -321,6 +322,12 @@ export async function POST(request) {
         { status: 400 }
       );
     }
+    if (RESTRICTED_COUNTRIES.has(mainAuthor.nationality.toLowerCase())) {
+      return NextResponse.json(
+        { error: `Submissions from ${mainAuthor.nationality} are not accepted.` },
+        { status: 400 }
+      );
+    }
     if (!emailRegex.test(mainAuthor.email)) {
       return NextResponse.json(
         { error: 'Please provide a valid email address for the main author.' },
@@ -366,6 +373,12 @@ export async function POST(request) {
           {
             error: `Co-Author #${i + 1} requires Name, Email, Country & Mobile Number, Nationality, Academic Designation, and Institution Name.`,
           },
+          { status: 400 }
+        );
+      }
+      if (RESTRICTED_COUNTRIES.has(normalized.nationality.toLowerCase())) {
+        return NextResponse.json(
+          { error: `Submissions from ${normalized.nationality} are not accepted.` },
           { status: 400 }
         );
       }
@@ -457,7 +470,11 @@ export async function POST(request) {
     }
 
     const authors = [mainAuthor, ...coAuthors];
-    const effectiveNationality = mainAuthor.nationality === 'Foreign' ? 'Foreign' : 'Indian';
+    const effectiveNationality =
+      mainAuthor.nationality.toLowerCase() === 'india' ||
+      mainAuthor.nationality.toLowerCase() === 'indian'
+        ? 'Indian'
+        : 'Foreign';
 
     const paper = await Paper.create({
       paperId,
