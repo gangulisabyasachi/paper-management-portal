@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import Paper from '@/models/Paper';
+import PortalUser from '@/models/PortalUser';
 import Review from '@/models/Review';
 import { verifyPortalSession } from '@/lib/portal/session';
 import { autoAssignReviewers } from '@/lib/portal/autoAssign';
 import logActivity from '@/lib/portal/activityLogger';
+import { sendReviewerAssignedEmail } from '@/lib/portal/email';
 
 export async function POST(request, { params }) {
   try {
@@ -92,6 +94,25 @@ export async function POST(request, { params }) {
         deadline,
       },
     });
+
+    try {
+      const assignedReviewers = await PortalUser.find({ _id: { $in: toCreate } })
+        .select('name email')
+        .lean();
+      await Promise.allSettled(
+        assignedReviewers.map((rev) =>
+          sendReviewerAssignedEmail({
+            to: rev.email,
+            name: rev.name,
+            paperId: paper.paperId,
+            title: paper.title,
+            deadline,
+          })
+        )
+      );
+    } catch (emailErr) {
+      console.warn('Manual reviewer assign email warning:', emailErr?.message);
+    }
 
     return NextResponse.json({ reviews: createdReviews }, { status: 201 });
   } catch (error) {
