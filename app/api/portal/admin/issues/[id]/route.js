@@ -38,6 +38,11 @@ export async function PATCH(request, { params }) {
         ? new Date(body.reviewDeadline)
         : null;
     }
+    if (body.publishedDate !== undefined) {
+      issueDoc.publishedDate = body.publishedDate
+        ? new Date(body.publishedDate)
+        : null;
+    }
     if (body.editorInChief !== undefined) {
       issueDoc.editorInChief = body.editorInChief || null;
     }

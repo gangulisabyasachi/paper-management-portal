@@ -5,6 +5,7 @@ import PortalUser from '@/models/PortalUser';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
 import { sendDecisionEmail } from '@/lib/portal/email';
+import { getHardReviewDeadline } from '@/lib/portal/reviewEvaluation';
 
 export async function POST(request, { params }) {
   try {
@@ -26,7 +27,9 @@ export async function POST(request, { params }) {
     }
 
     await connectDB();
-    const paper = await Paper.findById(id).populate('submittedBy', 'name email');
+    const paper = await Paper.findById(id)
+      .populate('submittedBy', 'name email')
+      .populate('targetIssue', 'publishedDate');
     if (!paper) {
       return NextResponse.json({ error: 'Paper not found.' }, { status: 404 });
     }
@@ -35,6 +38,22 @@ export async function POST(request, { params }) {
     paper.status = decision;
     paper.decisionLetter = decisionLetter;
     paper.decisionDate = new Date();
+    paper.pendingEditorialApproval = false;
+
+    if (decision === 'revisions_requested') {
+      const revType =
+        body?.revisionType === 'minor' || body?.revisionType === 'major'
+          ? body.revisionType
+          : paper.revisionType || 'minor';
+      paper.revisionType = revType;
+      const hardDeadline = getHardReviewDeadline(paper.targetIssue);
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      paper.revisionDeadline =
+        hardDeadline && hardDeadline.getTime() + sevenDaysMs > Date.now()
+          ? new Date(hardDeadline.getTime() + sevenDaysMs)
+          : new Date(Date.now() + sevenDaysMs);
+    }
+
     await paper.save();
 
     await logActivity({
@@ -65,6 +84,9 @@ export async function POST(request, { params }) {
         title: paper.title,
         decision,
         decisionLetter,
+        revisionType: paper.revisionType,
+        revisionDeadline: paper.revisionDeadline,
+        finalScore: paper.finalReviewScore,
       });
     } catch (emailErr) {
       console.warn('Decision email warning:', emailErr?.message);

@@ -4,6 +4,14 @@ import Review from '@/models/Review';
 import Discussion from '@/models/Discussion';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
+import {
+  REVIEW_CRITERIA,
+  MAX_REVIEW_WORDS,
+  countWords,
+  computeTotalScore,
+  getSuggestedRecommendation,
+} from '@/lib/portal/reviewRubric';
+import { evaluatePaperReviews } from '@/lib/portal/reviewEvaluation';
 
 export async function GET(request, { params }) {
   try {
@@ -75,29 +83,65 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { scores, recommendation, commentsToAuthor, confidentialComments } =
-      body;
+    const {
+      scores,
+      overallRecommendation,
+      strengths,
+      weaknesses,
+      suggestions,
+      confidentialComments,
+    } = body || {};
 
-    if (
-      !scores ||
-      !recommendation ||
-      !commentsToAuthor?.toString().trim()
-    ) {
+    if (!scores || typeof scores !== 'object') {
       return NextResponse.json(
-        { error: 'Scores, recommendation, and comments to author are required.' },
+        { error: 'Evaluation scores for all 10 criteria are required.' },
         { status: 400 }
       );
     }
 
-    review.scores = {
-      originality: Number(scores.originality),
-      methodology: Number(scores.methodology),
-      clarity: Number(scores.clarity),
-      significance: Number(scores.significance),
-      overall: Number(scores.overall),
-    };
-    review.recommendation = recommendation;
-    review.commentsToAuthor = commentsToAuthor.toString().trim();
+    const sanitizedScores = {};
+    for (const c of REVIEW_CRITERIA) {
+      const val = Number(scores[c.key]);
+      if (!Number.isFinite(val) || val < 0 || val > 10) {
+        return NextResponse.json(
+          { error: `Score for "${c.title}" must be between 0 and 10.` },
+          { status: 400 }
+        );
+      }
+      sanitizedScores[c.key] = Math.round(val);
+    }
+
+    const textFields = [
+      { label: 'Strengths of the Manuscript', val: strengths },
+      { label: 'Weaknesses of the Manuscript', val: weaknesses },
+      { label: 'Suggestions for Improvement', val: suggestions },
+      { label: 'Confidential Comments to the Editor', val: confidentialComments },
+    ];
+    for (const tf of textFields) {
+      if (countWords(tf.val) > MAX_REVIEW_WORDS) {
+        return NextResponse.json(
+          { error: `${tf.label} must not exceed ${MAX_REVIEW_WORDS} words.` },
+          { status: 400 }
+        );
+      }
+    }
+
+    const totalScore = computeTotalScore(sanitizedScores);
+    const suggestedRecommendation = getSuggestedRecommendation(totalScore);
+    const validRecs = ['accept', 'minor_revisions', 'major_revisions', 'reject'];
+    const cleanOverallRec = validRecs.includes(overallRecommendation)
+      ? overallRecommendation
+      : undefined;
+
+    review.scores = sanitizedScores;
+    review.totalScore = totalScore;
+    review.suggestedRecommendation = suggestedRecommendation;
+    review.overallRecommendation = cleanOverallRec;
+    // Primary recommendation remains rule-based from totalScore
+    review.recommendation = suggestedRecommendation;
+    review.strengths = strengths?.toString().trim() || '';
+    review.weaknesses = weaknesses?.toString().trim() || '';
+    review.suggestions = suggestions?.toString().trim() || '';
     review.confidentialComments = confidentialComments?.toString().trim() || '';
     review.status = 'completed';
     review.completedAt = new Date();
@@ -110,10 +154,13 @@ export async function POST(request, { params }) {
       targetId: review.paper?._id,
       details: {
         paperId: review.paper?.paperId,
-        recommendation,
-        overallScore: review.scores.overall,
+        totalScore,
+        suggestedRecommendation,
+        overallRecommendation: cleanOverallRec || null,
       },
     });
+
+    const evaluation = await evaluatePaperReviews(review.paper?._id);
 
     // Check if all non-declined reviews on this paper are now completed
     const activeReviews = await Review.find({
@@ -127,7 +174,7 @@ export async function POST(request, { params }) {
       activeReviews.length > 0 &&
       activeReviews.every((r) => r.status === 'completed');
 
-    return NextResponse.json({ review, allCompleted });
+    return NextResponse.json({ review, allCompleted, evaluation });
   } catch (error) {
     console.error('POST /api/portal/reviews/[id] error:', error);
     return NextResponse.json(

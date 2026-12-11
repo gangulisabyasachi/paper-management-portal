@@ -67,6 +67,9 @@ export async function POST(request) {
     const reviewDeadline = body?.reviewDeadline
       ? new Date(body.reviewDeadline)
       : undefined;
+    const publishedDate = body?.publishedDate
+      ? new Date(body.publishedDate)
+      : undefined;
     const editorInChief = body?.editorInChief || undefined;
 
     if (!volume || !issueNum || Number.isNaN(volume) || Number.isNaN(issueNum)) {
@@ -97,6 +100,7 @@ export async function POST(request) {
       status,
       submissionDeadline,
       reviewDeadline,
+      publishedDate,
       editorInChief,
     });
 

@@ -182,6 +182,20 @@ export default function ReviewerDashboardPage() {
                     <span style={{ fontFamily: 'monospace', fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '0.2rem 0.55rem', borderRadius: '6px', fontSize: '0.82rem' }}>
                       {p.paperId}
                     </span>
+                    {(rev.isRevision || p.status === 'revised') && (
+                      <span
+                        className="portal-tag"
+                        style={{
+                          background: '#fef3c7',
+                          color: '#b45309',
+                          border: '1px solid #fcd34d',
+                          fontWeight: 800,
+                          letterSpacing: '0.04em',
+                        }}
+                      >
+                        REVISION{rev.revisionRound > 1 ? ` #${rev.revisionRound}` : ''}
+                      </span>
+                    )}
                     {issueTitle && <span className="portal-tag">{issueTitle}</span>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

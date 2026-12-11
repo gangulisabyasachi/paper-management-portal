@@ -7,7 +7,13 @@ import StatusBadge from '../../../components/StatusBadge';
 import StatusTracker from '../../../components/StatusTracker';
 import FileUpload from '../../../components/FileUpload';
 import PayJournalModal from '../../../components/PayJournalModal';
-import { uploadManuscriptFile } from '@/lib/portal/clientUpload';
+import ScreeningScanner from '../../../components/ScreeningScanner';
+import ReviewDetailsBlock from '../../../components/ReviewDetailsBlock';
+import {
+  uploadManuscriptFile,
+  computeFileHash,
+  extractManuscriptText,
+} from '@/lib/portal/clientUpload';
 
 export default function SubmitterPaperDetailPage({ params }) {
   const { id } = use(params);
@@ -24,6 +30,10 @@ export default function SubmitterPaperDetailPage({ params }) {
   const [revisionFile, setRevisionFile] = useState(null);
   const [uploadingRevision, setUploadingRevision] = useState(false);
   const [revisionMsg, setRevisionMsg] = useState('');
+  const [revScreening, setRevScreening] = useState(false);
+  const [revScreeningStatus, setRevScreeningStatus] = useState('');
+  const [revScreeningResult, setRevScreeningResult] = useState(null);
+  const [revScreeningToken, setRevScreeningToken] = useState('');
 
   const loadPaper = async () => {
     try {
@@ -47,9 +57,62 @@ export default function SubmitterPaperDetailPage({ params }) {
     loadPaper();
   }, [id]);
 
+  const handleRevisionFileSelect = (file) => {
+    setRevisionFile(file);
+    setRevScreeningResult(null);
+    setRevScreeningToken('');
+    setRevScreeningStatus('');
+    setError('');
+  };
+
+  const handleRevisionScreen = async () => {
+    if (!revisionFile) return;
+    setError('');
+    setRevScreening(true);
+    setRevScreeningResult(null);
+    setRevScreeningToken('');
+
+    try {
+      setRevScreeningStatus('Reading revised manuscript in-memory...');
+      const [text, fileHash] = await Promise.all([
+        extractManuscriptText(revisionFile),
+        computeFileHash(revisionFile),
+      ]);
+
+      setRevScreeningStatus('Checking AI (≤ 5%) & Plagiarism (≤ 7%)...');
+      const minScanDelay = new Promise((resolve) => setTimeout(resolve, 25000));
+      const [res] = await Promise.all([
+        fetch('/api/portal/screen-manuscript', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            fileHash,
+            fileName: revisionFile.name,
+          }),
+        }),
+        minScanDelay,
+      ]);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Failed to screen revised manuscript.');
+        return;
+      }
+      setRevScreeningResult(data);
+      if (data.passed && data.screeningToken) {
+        setRevScreeningToken(data.screeningToken);
+      }
+    } catch (err) {
+      setError(err?.message || 'Error while screening revised manuscript.');
+    } finally {
+      setRevScreening(false);
+      setRevScreeningStatus('');
+    }
+  };
+
   const handleRevisionUpload = async (e) => {
     e.preventDefault();
-    if (!revisionFile) return;
+    if (!revisionFile || !revScreeningToken) return;
     setUploadingRevision(true);
     setRevisionMsg('');
     setError('');
@@ -58,7 +121,10 @@ export default function SubmitterPaperDetailPage({ params }) {
       const res = await fetch(`/api/portal/papers/${id}/revisions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uploadedFile }),
+        body: JSON.stringify({
+          uploadedFile,
+          screeningToken: revScreeningToken,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -66,7 +132,9 @@ export default function SubmitterPaperDetailPage({ params }) {
         setRevisionMsg('');
       } else {
         setRevisionFile(null);
-        setRevisionMsg(`Revision v${data.paper.currentVersion} uploaded successfully!`);
+        setRevScreeningResult(null);
+        setRevScreeningToken('');
+        setRevisionMsg(`Revision v${data.paper.currentVersion} uploaded and replaced previous file!`);
         await loadPaper();
       }
     } catch (err) {
@@ -258,21 +326,79 @@ export default function SubmitterPaperDetailPage({ params }) {
 
       {/* Upload Revision (only when revisions_requested) */}
       {paper.status === 'revisions_requested' && (
-        <form onSubmit={handleRevisionUpload} className="portal-card" style={{ borderLeft: '4px solid #d97706' }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.35rem' }}>
-            Upload Revised Manuscript (v{(paper.currentVersion || 1) + 1})
-          </h2>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
-            Revisions were requested by the editorial team. Please upload your updated Word document (.doc or .docx) below.
-          </p>
-          <FileUpload onFileSelect={setRevisionFile} currentFile={revisionFile} />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
+        <form onSubmit={handleRevisionUpload} className="portal-card" style={{ borderLeft: '4px solid #d97706', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.35rem' }}>
+              Upload Revised Manuscript (v{(paper.currentVersion || 1) + 1})
+              {paper.revisionType && (
+                <span className="portal-tag" style={{ marginLeft: '0.5rem', background: '#fffbeb', color: '#92400e' }}>
+                  {paper.revisionType === 'minor' ? 'Minor Revision' : 'Major Revision'}
+                </span>
+              )}
+            </h2>
+            <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
+              Please upload your revised Word document (.doc or .docx), run <strong>CHECK AI AND PLAGIARISM</strong>, and submit. The previous manuscript file will be overwritten immediately.
+              {paper.revisionDeadline && (
+                <span style={{ display: 'block', marginTop: '0.3rem', fontWeight: 700, color: new Date() > new Date(paper.revisionDeadline) ? '#dc2626' : '#b45309' }}>
+                  Revision Deadline: {new Date(paper.revisionDeadline).toLocaleDateString()}
+                </span>
+              )}
+            </p>
+          </div>
+
+          <FileUpload onFileSelect={handleRevisionFileSelect} currentFile={revisionFile} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <span style={{ fontSize: '0.84rem', color: '#475569' }}>
+              {revScreeningStatus || (revisionFile ? 'Click "CHECK AI AND PLAGIARISM" before submitting.' : 'Select a revised .doc or .docx file.')}
+            </span>
+            <button
+              type="button"
+              onClick={handleRevisionScreen}
+              disabled={!revisionFile || revScreening}
+              className="portal-btn portal-btn-outline"
+              style={{ fontWeight: 700 }}
+            >
+              {revScreening ? 'Checking AI & Plagiarism...' : 'CHECK AI AND PLAGIARISM'}
+            </button>
+          </div>
+
+          {revScreening && <ScreeningScanner active={revScreening} />}
+
+          {revScreeningResult && (
+            <div
+              style={{
+                padding: '0.9rem 1rem',
+                borderRadius: '10px',
+                background: revScreeningResult.passed ? '#f0fdf4' : '#fef2f2',
+                border: `1px solid ${revScreeningResult.passed ? '#86efac' : '#fecaca'}`,
+              }}
+            >
+              <strong style={{ color: revScreeningResult.passed ? '#166534' : '#991b1b', fontSize: '0.92rem' }}>
+                {revScreeningResult.passed
+                  ? 'Screening Passed! You may now submit your revised manuscript.'
+                  : 'Screening Exceeded Limits — Please revise and re-check.'}
+              </strong>
+              <div style={{ fontSize: '0.84rem', color: '#334155', marginTop: '0.35rem' }}>
+                AI: <strong>{revScreeningResult.aiPercentage}%</strong> (Max {revScreeningResult.aiCap}%) • Plagiarism:{' '}
+                <strong>{revScreeningResult.plagiarismPercentage}%</strong> (Max {revScreeningResult.plagiarismCap}%)
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button
               type="submit"
               className="portal-btn portal-btn-primary"
-              disabled={!revisionFile || uploadingRevision}
+              disabled={
+                !revisionFile ||
+                !revScreeningToken ||
+                !revScreeningResult?.passed ||
+                uploadingRevision ||
+                (paper.revisionDeadline && new Date() > new Date(paper.revisionDeadline))
+              }
             >
-              {uploadingRevision ? 'Uploading Revision...' : 'Submit Revised Manuscript'}
+              {uploadingRevision ? 'Uploading & Replacing File...' : 'Submit Revised Manuscript'}
             </button>
           </div>
         </form>
@@ -280,9 +406,16 @@ export default function SubmitterPaperDetailPage({ params }) {
 
       {/* Peer Reviews Sent to Submitter Portal */}
       <div className="portal-card">
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.35rem' }}>
-          Peer Review Feedback
-        </h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.35rem' }}>
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
+            Peer Review Feedback
+          </h2>
+          {typeof paper.finalReviewScore === 'number' && (
+            <span className="portal-tag" style={{ background: '#eef2ff', color: '#3730a3', fontWeight: 800 }}>
+              Combined Average Score: {paper.finalReviewScore} / 100
+            </span>
+          )}
+        </div>
         <p style={{ fontSize: '0.84rem', color: '#64748b', marginBottom: '1rem' }}>
           Anonymized reviewer comments and evaluation scores shared upon editorial decision.
         </p>
@@ -301,27 +434,9 @@ export default function SubmitterPaperDetailPage({ params }) {
                   <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>
                     {rev.reviewerLabel || 'Peer Reviewer'}
                   </span>
-                  {rev.recommendation && (
-                    <span className="portal-tag" style={{ textTransform: 'capitalize' }}>
-                      Recommendation: {rev.recommendation.replace(/_/g, ' ')}
-                    </span>
-                  )}
                 </div>
 
-                {rev.scores && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.85rem' }}>
-                    {['originality', 'methodology', 'clarity', 'significance', 'overall'].map((k) => (
-                      <span key={k} className="portal-tag" style={{ background: '#ffffff', border: '1px solid #e2e8f0' }}>
-                        <strong style={{ textTransform: 'capitalize', marginRight: '0.3rem' }}>{k}:</strong>
-                        {rev.scores[k] ?? '—'}/10
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <p style={{ fontSize: '0.9rem', color: '#1e293b', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                  {rev.commentsToAuthor}
-                </p>
+                <ReviewDetailsBlock review={rev} showConfidential={false} />
               </div>
             ))}
           </div>

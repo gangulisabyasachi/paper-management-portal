@@ -7,6 +7,7 @@ import StatusTracker from '../../../components/StatusTracker';
 import DeadlineCountdown from '../../../components/DeadlineCountdown';
 import DiscussionThread from '../../../components/DiscussionThread';
 import Modal from '../../../components/Modal';
+import ReviewDetailsBlock from '../../../components/ReviewDetailsBlock';
 
 export default function EditorPaperDetailPage({ params }) {
   const { id } = use(params);
@@ -27,6 +28,7 @@ export default function EditorPaperDetailPage({ params }) {
 
   // Decision form
   const [decision, setDecision] = useState('accepted');
+  const [revisionType, setRevisionType] = useState('minor');
   const [decisionLetter, setDecisionLetter] = useState('');
   const [deciding, setDeciding] = useState(false);
 
@@ -124,7 +126,11 @@ export default function EditorPaperDetailPage({ params }) {
       const res = await fetch(`/api/portal/admin/papers/${id}/decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision, decisionLetter }),
+        body: JSON.stringify({
+          decision,
+          revisionType: decision === 'revisions_requested' ? revisionType : undefined,
+          decisionLetter,
+        }),
       });
       const data = await res.json();
       if (!res.ok) setError(data.error || 'Decision failed.');
@@ -162,6 +168,67 @@ export default function EditorPaperDetailPage({ params }) {
 
       {msg && <div className="portal-alert success"><span>{msg}</span></div>}
       {error && <div className="portal-alert error"><span>{error}</span></div>}
+
+      {paper.pendingEditorialApproval && (
+        <div
+          className="portal-card"
+          style={{
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            borderLeft: '4px solid #d97706',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 800, color: '#92400e', fontSize: '0.96rem' }}>
+              Editorial Approval Required —{' '}
+              {paper.revisionType === 'minor' ? 'Minor Revision' : 'Major Revision'} Suggested
+            </div>
+            <div style={{ fontSize: '0.84rem', color: '#78350f', marginTop: '0.2rem' }}>
+              Average Reviewer Score: <strong>{paper.finalReviewScore ?? '—'} / 100</strong>. Review the feedback below and approve the revision request to notify the author(s) and open the 7-day revision upload window.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="portal-btn portal-btn-primary portal-btn-sm"
+            disabled={deciding}
+            onClick={async () => {
+              setDeciding(true);
+              setError('');
+              setMsg('');
+              try {
+                const res = await fetch(`/api/portal/admin/papers/${id}/decision`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    decision: 'revisions_requested',
+                    revisionType: paper.revisionType || 'minor',
+                    decisionLetter:
+                      decisionLetter ||
+                      `Based on an average peer-review score of ${paper.finalReviewScore}/100, ${paper.revisionType === 'minor' ? 'Minor' : 'Major'} Revisions are requested within 7 days.`,
+                  }),
+                });
+                const data = await res.json();
+                if (!res.ok) setError(data.error || 'Approval failed.');
+                else {
+                  setMsg('Revision request approved and notification sent to author(s).');
+                  await loadData();
+                }
+              } finally {
+                setDeciding(false);
+              }
+            }}
+          >
+            {deciding
+              ? 'Approving...'
+              : `Approve ${paper.revisionType === 'minor' ? 'Minor' : 'Major'} Revision & Notify Author`}
+          </button>
+        </div>
+      )}
 
       <div className="portal-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.8rem' }}>
@@ -264,30 +331,8 @@ export default function EditorPaperDetailPage({ params }) {
                 </div>
 
                 {rev.status === 'completed' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
-                    {rev.scores && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                        {['originality', 'methodology', 'clarity', 'significance', 'overall'].map((k) => (
-                          <span key={k} className="portal-tag" style={{ background: '#fff', border: '1px solid #e2e8f0' }}>
-                            <strong style={{ textTransform: 'capitalize', marginRight: '0.3rem' }}>{k}:</strong>
-                            {rev.scores[k]}/10
-                          </span>
-                        ))}
-                        {rev.recommendation && (
-                          <span className="portal-tag" style={{ background: '#eef2ff', color: '#4338ca', textTransform: 'capitalize' }}>
-                            Rec: {rev.recommendation.replace(/_/g, ' ')}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <div style={{ fontSize: '0.88rem', color: '#1e293b', whiteSpace: 'pre-wrap' }}>
-                      <strong>Comments to Author:</strong> {rev.commentsToAuthor}
-                    </div>
-                    {rev.confidentialComments && (
-                      <div style={{ fontSize: '0.86rem', color: '#92400e', background: '#fffbeb', padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid #fde68a', whiteSpace: 'pre-wrap' }}>
-                        <strong>Confidential to Editor:</strong> {rev.confidentialComments}
-                      </div>
-                    )}
+                  <div style={{ marginTop: '0.75rem' }}>
+                    <ReviewDetailsBlock review={rev} showConfidential={true} />
                   </div>
                 )}
               </div>
@@ -323,6 +368,20 @@ export default function EditorPaperDetailPage({ params }) {
             </button>
           ))}
         </div>
+
+        {decision === 'revisions_requested' && (
+          <div>
+            <label className="portal-label">Revision Type</label>
+            <select
+              className="portal-select"
+              value={revisionType}
+              onChange={(e) => setRevisionType(e.target.value)}
+            >
+              <option value="minor">Minor Revision (70–84)</option>
+              <option value="major">Major Revision (50–69)</option>
+            </select>
+          </div>
+        )}
 
         <div>
           <label className="portal-label">Decision Letter (visible in Submitter Portal)</label>

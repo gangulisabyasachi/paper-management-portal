@@ -12,6 +12,12 @@ import { canManagePaper } from '@/lib/portal/permissions';
 import logActivity from '@/lib/portal/activityLogger';
 import { deleteCloudinaryRaw } from '@/lib/portal/cloudinary';
 import { deleteFromGridFS } from '@/lib/portal/gridfs';
+import { sendDecisionEmail } from '@/lib/portal/email';
+import {
+  evaluatePaperReviews,
+  getAuthorEmailRecipients,
+  getHardReviewDeadline,
+} from '@/lib/portal/reviewEvaluation';
 
 export async function GET(request, { params }) {
   try {
@@ -22,9 +28,10 @@ export async function GET(request, { params }) {
 
     const { id } = await params;
     await connectDB();
+    await evaluatePaperReviews(id);
 
     const paper = await Paper.findById(id)
-      .populate('targetIssue', 'volume issue title status submissionDeadline reviewDeadline editorInChief')
+      .populate('targetIssue', 'volume issue title status submissionDeadline reviewDeadline publishedDate editorInChief')
       .populate('submittedBy', 'name email affiliation')
       .lean();
 
@@ -74,7 +81,13 @@ export async function GET(request, { params }) {
             reviewerLabel: `Reviewer #${index + 1}`,
             status: r.status,
             scores: r.scores,
+            totalScore: r.totalScore,
+            suggestedRecommendation: r.suggestedRecommendation,
+            overallRecommendation: r.overallRecommendation,
             recommendation: r.recommendation,
+            strengths: r.strengths,
+            weaknesses: r.weaknesses,
+            suggestions: r.suggestions,
             commentsToAuthor: r.commentsToAuthor,
             completedAt: r.completedAt,
           }));
@@ -136,7 +149,9 @@ export async function PATCH(request, { params }) {
     const { id } = await params;
     await connectDB();
 
-    const paper = await Paper.findById(id);
+    const paper = await Paper.findById(id)
+      .populate('submittedBy', 'name email')
+      .populate('targetIssue', 'publishedDate');
     if (!paper) {
       return NextResponse.json({ error: 'Paper not found.' }, { status: 404 });
     }
@@ -172,6 +187,21 @@ export async function PATCH(request, { params }) {
       paper.status = body.status;
       if (['accepted', 'rejected', 'revisions_requested'].includes(body.status)) {
         paper.decisionDate = new Date();
+        paper.pendingEditorialApproval = false;
+      }
+      if (body.status === 'revisions_requested') {
+        const revType =
+          body.revisionType === 'minor' || body.revisionType === 'major'
+            ? body.revisionType
+            : paper.revisionType || 'minor';
+        paper.revisionType = revType;
+        const hardDeadline = getHardReviewDeadline(paper.targetIssue);
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        const candidate =
+          hardDeadline && hardDeadline.getTime() + sevenDaysMs > Date.now()
+            ? new Date(hardDeadline.getTime() + sevenDaysMs)
+            : new Date(Date.now() + sevenDaysMs);
+        paper.revisionDeadline = candidate;
       }
     }
     if (body.decisionLetter !== undefined) {
@@ -179,6 +209,29 @@ export async function PATCH(request, { params }) {
     }
 
     await paper.save();
+
+    if (
+      body.status &&
+      ['accepted', 'rejected', 'revisions_requested'].includes(body.status) &&
+      body.status !== previousStatus
+    ) {
+      const recipients = getAuthorEmailRecipients(paper);
+      const mainAuthorName =
+        paper.authors?.[0]?.name || paper.submittedBy?.name || 'Author';
+      if (recipients.length > 0) {
+        await sendDecisionEmail({
+          to: recipients,
+          name: mainAuthorName,
+          paperId: paper.paperId,
+          title: paper.title,
+          decision: body.status,
+          decisionLetter: paper.decisionLetter,
+          revisionType: paper.revisionType,
+          revisionDeadline: paper.revisionDeadline,
+          finalScore: paper.finalReviewScore,
+        }).catch((err) => console.warn('Decision email warning:', err?.message));
+      }
+    }
 
     await logActivity({
       userId: session.userId,

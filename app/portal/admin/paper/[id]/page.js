@@ -8,6 +8,7 @@ import StatusTracker from '../../../components/StatusTracker';
 import DeadlineCountdown from '../../../components/DeadlineCountdown';
 import DiscussionThread from '../../../components/DiscussionThread';
 import Modal from '../../../components/Modal';
+import ReviewDetailsBlock from '../../../components/ReviewDetailsBlock';
 
 export default function AdminPaperDetailPage({ params }) {
   const { id } = use(params);
@@ -322,30 +323,8 @@ export default function AdminPaperDetailPage({ params }) {
                 </div>
 
                 {rev.status === 'completed' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', marginTop: '0.75rem' }}>
-                    {rev.scores && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                        {['originality', 'methodology', 'clarity', 'significance', 'overall'].map((k) => (
-                          <span key={k} className="portal-tag" style={{ background: '#fff', border: '1px solid #e2e8f0' }}>
-                            <strong style={{ textTransform: 'capitalize', marginRight: '0.25rem' }}>{k}:</strong>
-                            {rev.scores[k]}/10
-                          </span>
-                        ))}
-                        {rev.recommendation && (
-                          <span className="portal-tag" style={{ background: '#eef2ff', color: '#4338ca', textTransform: 'capitalize' }}>
-                            {rev.recommendation.replace(/_/g, ' ')}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <p style={{ fontSize: '0.88rem', color: '#1e293b', whiteSpace: 'pre-wrap' }}>
-                      <strong>To Author:</strong> {rev.commentsToAuthor}
-                    </p>
-                    {rev.confidentialComments && (
-                      <p style={{ fontSize: '0.86rem', color: '#92400e', background: '#fffbeb', padding: '0.6rem 0.8rem', borderRadius: '8px', border: '1px solid #fde68a', whiteSpace: 'pre-wrap' }}>
-                        <strong>Confidential:</strong> {rev.confidentialComments}
-                      </p>
-                    )}
+                  <div style={{ marginTop: '0.75rem' }}>
+                    <ReviewDetailsBlock review={rev} showConfidential={true} />
                   </div>
                 )}
               </div>

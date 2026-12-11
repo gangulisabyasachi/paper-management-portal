@@ -13,6 +13,7 @@ const EMPTY_FORM = {
   status: 'open',
   submissionDeadline: '',
   reviewDeadline: '',
+  publishedDate: '',
   editorInChief: '',
 };
 
@@ -68,6 +69,9 @@ export default function AdminIssuesPage() {
         : '',
       reviewDeadline: iss.reviewDeadline
         ? new Date(iss.reviewDeadline).toISOString().slice(0, 10)
+        : '',
+      publishedDate: iss.publishedDate
+        ? new Date(iss.publishedDate).toISOString().slice(0, 10)
         : '',
       editorInChief: iss.editorInChief?._id || '',
     });
@@ -235,6 +239,12 @@ export default function AdminIssuesPage() {
                   {iss.submissionDeadline ? new Date(iss.submissionDeadline).toLocaleDateString() : 'Not set'}
                 </div>
                 <div>
+                  <strong>Publishing Date:</strong>{' '}
+                  {iss.publishedDate
+                    ? `${new Date(iss.publishedDate).toLocaleDateString()} (Hard cutoff: ${new Date(new Date(iss.publishedDate).getTime() - 15 * 24 * 60 * 60 * 1000).toLocaleDateString()})`
+                    : 'Not set'}
+                </div>
+                <div>
                   <strong>Default Review Deadline:</strong>{' '}
                   {iss.reviewDeadline ? new Date(iss.reviewDeadline).toLocaleDateString() : '14 days from assignment'}
                 </div>
@@ -354,6 +364,16 @@ export default function AdminIssuesPage() {
                 onChange={(e) => setForm((p) => ({ ...p, reviewDeadline: e.target.value }))}
               />
             </div>
+          </div>
+
+          <div>
+            <label className="portal-label">Publishing Date (sets hard review &amp; submission cutoff 15 days prior)</label>
+            <input
+              type="date"
+              className="portal-input"
+              value={form.publishedDate}
+              onChange={(e) => setForm((p) => ({ ...p, publishedDate: e.target.value }))}
+            />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>

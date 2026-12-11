@@ -92,6 +92,20 @@ export default function ReviewerPaperReviewPage({ params }) {
             <span style={{ fontFamily: 'monospace', fontWeight: 800, color: '#4f46e5', background: '#eef2ff', padding: '0.25rem 0.65rem', borderRadius: '6px' }}>
               {paper.paperId}
             </span>
+            {(review.isRevision || paper.status === 'revised') && (
+              <span
+                className="portal-tag"
+                style={{
+                  background: '#fef3c7',
+                  color: '#b45309',
+                  border: '1px solid #fcd34d',
+                  fontWeight: 800,
+                  letterSpacing: '0.04em',
+                }}
+              >
+                REVISION{review.revisionRound > 1 ? ` #${review.revisionRound}` : ''}
+              </span>
+            )}
             <span className="portal-tag">{issueLabel}</span>
           </div>
           <StatusBadge status={review.status} />

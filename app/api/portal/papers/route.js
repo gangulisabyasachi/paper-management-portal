@@ -12,6 +12,7 @@ import logActivity from '@/lib/portal/activityLogger';
 import { uploadBufferToGridFS } from '@/lib/portal/gridfs';
 import { RESTRICTED_COUNTRIES } from '@/lib/portal/countries';
 import { sendSubmissionConfirmationEmail } from '@/lib/portal/email';
+import { processOverdueIssueReviews } from '@/lib/portal/reviewEvaluation';
 import {
   verifyScreeningToken,
   AI_MAX_PERCENT,
@@ -37,6 +38,7 @@ export async function GET(request) {
     }
 
     await connectDB();
+    await processOverdueIssueReviews();
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
@@ -263,6 +265,7 @@ export async function POST(request) {
     }
 
     await connectDB();
+    await processOverdueIssueReviews();
 
     const issue = await JournalIssue.findById(targetIssueId);
     if (!issue) {
@@ -282,6 +285,20 @@ export async function POST(request) {
         { error: 'The submission deadline for this issue has passed.' },
         { status: 400 }
       );
+    }
+    if (issue.publishedDate) {
+      const hardCutoff = new Date(
+        new Date(issue.publishedDate).getTime() - 15 * 24 * 60 * 60 * 1000
+      );
+      if (new Date() > hardCutoff) {
+        return NextResponse.json(
+          {
+            error:
+              'Submissions are closed (within 15 days of the issue publishing date).',
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const submitter = await PortalUser.findById(session.userId);
@@ -514,7 +531,7 @@ export async function POST(request) {
 
     let assignedReviewers = [];
     try {
-      assignedReviewers = await autoAssignReviewers(paper._id.toString(), 2, submitter._id);
+      assignedReviewers = await autoAssignReviewers(paper._id.toString(), null, submitter._id);
     } catch (assignErr) {
       console.error('Auto-assign warning:', assignErr);
     }

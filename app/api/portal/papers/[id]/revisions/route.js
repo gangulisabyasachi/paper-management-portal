@@ -1,9 +1,22 @@
 import { NextResponse } from 'next/server';
+import path from 'path';
+import fs from 'fs/promises';
 import { connectDB } from '@/lib/db';
 import Paper from '@/models/Paper';
+import Review from '@/models/Review';
+import JournalIssue from '@/models/JournalIssue';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
-import { uploadBufferToGridFS } from '@/lib/portal/gridfs';
+import { uploadBufferToGridFS, deleteFromGridFS } from '@/lib/portal/gridfs';
+import { deleteCloudinaryRaw } from '@/lib/portal/cloudinary';
+import { autoAssignReviewers } from '@/lib/portal/autoAssign';
+import { sendReviewerAssignedEmail } from '@/lib/portal/email';
+import { getHardReviewDeadline } from '@/lib/portal/reviewEvaluation';
+import {
+  verifyScreeningToken,
+  AI_MAX_PERCENT,
+  PLAGIARISM_MAX_PERCENT,
+} from '@/lib/portal/screening';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -45,12 +58,58 @@ export async function POST(request, { params }) {
       );
     }
 
+    if (paper.revisionDeadline && new Date() > new Date(paper.revisionDeadline)) {
+      return NextResponse.json(
+        {
+          error:
+            'The 7-day revision upload deadline has passed. Please contact the editorial office.',
+        },
+        { status: 400 }
+      );
+    }
+
     const contentType = request.headers.get('content-type') || '';
     const newVersion = (paper.currentVersion || 1) + 1;
     let fileEntry;
+    let screeningToken = '';
+    let body = null;
+    let formData = null;
 
     if (contentType.includes('application/json')) {
-      const body = await request.json();
+      body = await request.json();
+      screeningToken = (body?.screeningToken || '').toString().trim();
+    } else {
+      formData = await request.formData();
+      screeningToken = formData.get('screeningToken')?.toString().trim() || '';
+    }
+
+    if (!screeningToken) {
+      return NextResponse.json(
+        {
+          error: `Revised manuscript must pass AI (≤ ${AI_MAX_PERCENT}%) and Plagiarism (≤ ${PLAGIARISM_MAX_PERCENT}%) screening before upload.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const screeningPayload = await verifyScreeningToken(screeningToken);
+    if (
+      !screeningPayload ||
+      screeningPayload.userId !== session.userId ||
+      !screeningPayload.passed ||
+      Number(screeningPayload.aiPercentage) > AI_MAX_PERCENT ||
+      Number(screeningPayload.plagiarismPercentage) > PLAGIARISM_MAX_PERCENT
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Invalid or failed AI/Plagiarism screening token. Please re-run CHECK AI AND PLAGIARISM.',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (body) {
       const uploadedFileMeta = body?.uploadedFile;
       if (
         !uploadedFileMeta ||
@@ -89,7 +148,6 @@ export async function POST(request, { params }) {
         gridFsId: uploadedFileMeta.gridFsId,
       };
     } else {
-      const formData = await request.formData();
       const file = formData.get('file');
 
       if (!file || typeof file === 'string' || !isAcceptedDocName(file.name)) {
@@ -127,10 +185,93 @@ export async function POST(request, { params }) {
       };
     }
 
+    // Immediately delete old stored manuscript file(s) and overwrite with the new revision
+    for (const oldFile of paper.files || []) {
+      if (oldFile.storage === 'cloudinary' && oldFile.publicId) {
+        await deleteCloudinaryRaw(oldFile.publicId);
+      } else if (oldFile.storage === 'gridfs' && oldFile.gridFsId) {
+        await deleteFromGridFS(oldFile.gridFsId);
+      } else if (oldFile.filename) {
+        const safeOld = path.basename(oldFile.filename);
+        await fs
+          .unlink(path.join(process.cwd(), 'uploads', 'papers', safeOld))
+          .catch(() => {});
+      }
+    }
+
     paper.currentVersion = newVersion;
-    paper.files.push(fileEntry);
+    paper.files = [fileEntry];
+    paper.filesDeleted = false;
+    paper.filesDeletedAt = null;
+    paper.aiScore = Number(screeningPayload.aiPercentage);
+    paper.aiFlagged = false;
+    paper.plagiarismScore = Number(screeningPayload.plagiarismPercentage);
+    paper.plagiarismFlagged = false;
     paper.status = 'revised';
+    paper.finalReviewScore = null;
+    paper.suggestedDecision = null;
+    paper.pendingEditorialApproval = false;
     await paper.save();
+
+    // Re-open / re-send to reviewers with REVISION tag
+    const issue = paper.targetIssue
+      ? await JournalIssue.findById(paper.targetIssue).lean()
+      : null;
+    const hardDeadline = getHardReviewDeadline(issue);
+    const nextDeadline =
+      hardDeadline && hardDeadline > new Date()
+        ? hardDeadline
+        : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+
+    const existingReviews = await Review.find({
+      paper: paper._id,
+      status: { $ne: 'declined' },
+    }).populate('reviewer', 'name email');
+
+    if (existingReviews.length > 0) {
+      for (const rev of existingReviews) {
+        rev.status = 'pending';
+        rev.isRevision = true;
+        rev.revisionRound = (rev.revisionRound || 0) + 1;
+        rev.scores = undefined;
+        rev.totalScore = undefined;
+        rev.suggestedRecommendation = undefined;
+        rev.overallRecommendation = undefined;
+        rev.recommendation = undefined;
+        rev.strengths = '';
+        rev.weaknesses = '';
+        rev.suggestions = '';
+        rev.confidentialComments = '';
+        rev.commentsToAuthor = '';
+        rev.completedAt = null;
+        rev.assignedAt = new Date();
+        rev.deadline = nextDeadline;
+        await rev.save();
+      }
+
+      await Promise.allSettled(
+        existingReviews
+          .filter((rev) => rev.reviewer?.email)
+          .map((rev) =>
+            sendReviewerAssignedEmail({
+              to: rev.reviewer.email,
+              name: rev.reviewer.name,
+              paperId: paper.paperId,
+              title: paper.title,
+              deadline: nextDeadline,
+              isRevision: true,
+            })
+          )
+      ).catch((err) => console.warn('Revision reviewer email warning:', err?.message));
+    } else {
+      const assignedIds = await autoAssignReviewers(paper._id.toString(), null, null);
+      if (assignedIds.length > 0) {
+        await Review.updateMany(
+          { paper: paper._id, reviewer: { $in: assignedIds } },
+          { $set: { isRevision: true, revisionRound: 1 } }
+        );
+      }
+    }
 
     await logActivity({
       userId: session.userId,

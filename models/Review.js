@@ -2,11 +2,23 @@ import mongoose from 'mongoose';
 
 const ScoresSubSchema = new mongoose.Schema(
   {
-    originality: { type: Number, min: 1, max: 10 },
-    methodology: { type: Number, min: 1, max: 10 },
-    clarity: { type: Number, min: 1, max: 10 },
-    significance: { type: Number, min: 1, max: 10 },
-    overall: { type: Number, min: 1, max: 10 },
+    // New 10-criteria rubric (0-10 each, total 0-100)
+    originalityNovelty: { type: Number, min: 0, max: 10 },
+    relevanceOfResearch: { type: Number, min: 0, max: 10 },
+    clarityOfObjectives: { type: Number, min: 0, max: 10 },
+    literatureReview: { type: Number, min: 0, max: 10 },
+    researchMethodology: { type: Number, min: 0, max: 10 },
+    dataAnalysis: { type: Number, min: 0, max: 10 },
+    resultsAndFindings: { type: Number, min: 0, max: 10 },
+    discussionAndConclusion: { type: Number, min: 0, max: 10 },
+    referencesAndIntegrity: { type: Number, min: 0, max: 10 },
+    writingQuality: { type: Number, min: 0, max: 10 },
+    // Legacy 5-criteria keys (kept for backward compatibility)
+    originality: { type: Number, min: 0, max: 10 },
+    methodology: { type: Number, min: 0, max: 10 },
+    clarity: { type: Number, min: 0, max: 10 },
+    significance: { type: Number, min: 0, max: 10 },
+    overall: { type: Number, min: 0, max: 10 },
   },
   { _id: false }
 );
@@ -29,9 +41,34 @@ const ReviewSchema = new mongoose.Schema(
       default: 'pending',
     },
     scores: ScoresSubSchema,
+    totalScore: {
+      type: Number,
+      min: 0,
+      max: 100,
+    },
+    suggestedRecommendation: {
+      type: String,
+      enum: ['accept', 'minor_revisions', 'major_revisions', 'reject'],
+    },
+    overallRecommendation: {
+      type: String,
+      enum: ['accept', 'minor_revisions', 'major_revisions', 'reject'],
+    },
     recommendation: {
       type: String,
       enum: ['accept', 'minor_revisions', 'major_revisions', 'reject'],
+    },
+    strengths: {
+      type: String,
+      trim: true,
+    },
+    weaknesses: {
+      type: String,
+      trim: true,
+    },
+    suggestions: {
+      type: String,
+      trim: true,
     },
     commentsToAuthor: {
       type: String,
@@ -54,6 +91,14 @@ const ReviewSchema = new mongoose.Schema(
     assignedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'PortalUser',
+    },
+    isRevision: {
+      type: Boolean,
+      default: false,
+    },
+    revisionRound: {
+      type: Number,
+      default: 0,
     },
   },
   { timestamps: true }

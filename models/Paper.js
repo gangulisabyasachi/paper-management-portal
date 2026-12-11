@@ -131,6 +131,28 @@ const PaperSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    finalReviewScore: {
+      type: Number,
+      default: null,
+    },
+    pendingEditorialApproval: {
+      type: Boolean,
+      default: false,
+    },
+    suggestedDecision: {
+      type: String,
+      enum: ['accept', 'minor_revisions', 'major_revisions', 'reject', null],
+      default: null,
+    },
+    revisionType: {
+      type: String,
+      enum: ['minor', 'major', null],
+      default: null,
+    },
+    revisionDeadline: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
