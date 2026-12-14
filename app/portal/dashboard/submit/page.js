@@ -294,8 +294,8 @@ export default function SubmitPaperPage() {
       return;
     }
 
-    if (abstractWordCount > 300) {
-      setError(`Abstract cannot exceed 300 words (currently ${abstractWordCount} words).`);
+    if (abstractWordCount < 150 || abstractWordCount > 250) {
+      setError(`Abstract must be between 150 and 250 words as per Call for Papers guidelines (currently ${abstractWordCount} words).`);
       return;
     }
 
@@ -677,21 +677,26 @@ export default function SubmitPaperPage() {
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-              <label className="portal-label" style={{ marginBottom: 0 }}>Abstract (Max 300 words) *</label>
+              <label className="portal-label" style={{ marginBottom: 0 }}>Abstract (150–250 words) *</label>
               <span
                 style={{
                   fontSize: '0.78rem',
                   fontWeight: 700,
-                  color: abstractWordCount > 300 ? '#dc2626' : '#64748b',
+                  color:
+                    (abstractWordCount > 0 && abstractWordCount < 150) || abstractWordCount > 250
+                      ? '#dc2626'
+                      : abstractWordCount >= 150
+                        ? '#059669'
+                        : '#64748b',
                 }}
               >
-                {abstractWordCount} / 300 words
+                {abstractWordCount} / 250 words (min 150)
               </span>
             </div>
             <textarea
               className="portal-textarea"
               rows={6}
-              placeholder="Paste or type your structured abstract (maximum 300 words)..."
+              placeholder="Paste or type your structured abstract (150–250 words)..."
               value={abstract}
               onChange={(e) => setAbstract(e.target.value)}
               required
@@ -716,7 +721,15 @@ export default function SubmitPaperPage() {
               className="portal-input"
               placeholder="e.g. Constitutional Law, AI Governance, Machine Learning, Ethics, Privacy"
               value={keywords}
-              onChange={(e) => setKeywords(e.target.value)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const parts = raw.split(',');
+                if (parts.length > 5) {
+                  setKeywords(parts.slice(0, 5).join(','));
+                } else {
+                  setKeywords(raw);
+                }
+              }}
               required
             />
             {keywordTags.length > 0 && (

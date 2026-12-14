@@ -211,9 +211,9 @@ export async function POST(request) {
     }
 
     const abstractWordCount = abstract.split(/\s+/).filter(Boolean).length;
-    if (abstractWordCount > 300) {
+    if (abstractWordCount < 150 || abstractWordCount > 250) {
       return NextResponse.json(
-        { error: `Abstract cannot exceed 300 words (received ${abstractWordCount} words).` },
+        { error: `Abstract must be between 150 and 250 words (received ${abstractWordCount} words).` },
         { status: 400 }
       );
     }
