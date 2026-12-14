@@ -26,6 +26,8 @@ export async function GET(request, { params }) {
     const review = await Review.findById(id)
       .populate({
         path: 'paper',
+        select:
+          'paperId title abstract keywords status currentVersion files.version files.filename files.uploadedAt filesDeleted targetIssue createdAt updatedAt',
         populate: {
           path: 'targetIssue',
           select: 'volume issue title',

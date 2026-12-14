@@ -107,8 +107,23 @@ export async function GET(request) {
         ? new Date(Math.min(...activeDeadlines))
         : p.targetIssue?.reviewDeadline || null;
 
+      const basePaper =
+        session.role === 'reviewer'
+          ? {
+              ...p,
+              authors: [],
+              submittedBy: null,
+              files: (p.files || []).map((f) => ({
+                version: f.version,
+                filename: f.filename,
+                uploadedAt: f.uploadedAt,
+                size: f.size,
+              })),
+            }
+          : p;
+
       return {
-        ...p,
+        ...basePaper,
         reviewStats: {
           total: pReviews.length,
           completed: completedCount,

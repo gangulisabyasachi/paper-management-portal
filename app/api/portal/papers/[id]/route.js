@@ -123,8 +123,23 @@ export async function GET(request, { params }) {
         .lean();
     }
 
+    const safePaper =
+      session.role === 'reviewer'
+        ? {
+            ...paper,
+            authors: [],
+            submittedBy: null,
+            files: (paper.files || []).map((f) => ({
+              version: f.version,
+              filename: f.filename,
+              uploadedAt: f.uploadedAt,
+              size: f.size,
+            })),
+          }
+        : paper;
+
     return NextResponse.json({
-      paper,
+      paper: safePaper,
       reviews,
       discussion: discussion || { paper: id, messages: [] },
       activityLogs,
