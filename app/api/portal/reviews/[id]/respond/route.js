@@ -33,11 +33,57 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (response === 'accepted' && review.paper?._id) {
+      const alreadyAcceptedCount = await Review.countDocuments({
+        paper: review.paper._id,
+        _id: { $ne: review._id },
+        status: { $in: ['accepted', 'in_progress', 'completed'] },
+      });
+      if (alreadyAcceptedCount >= 2) {
+        await Review.findByIdAndDelete(review._id);
+        return NextResponse.json(
+          {
+            error:
+              'Two reviewers have already accepted this manuscript. This assignment is no longer needed.',
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     review.status = response;
     if (response === 'accepted') {
       review.deadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
     }
     await review.save();
+
+    let cancelledPendingCount = 0;
+    if (response === 'accepted' && review.paper?._id) {
+      const acceptedCount = await Review.countDocuments({
+        paper: review.paper._id,
+        status: { $in: ['accepted', 'in_progress', 'completed'] },
+      });
+      if (acceptedCount >= 2) {
+        const delRes = await Review.deleteMany({
+          paper: review.paper._id,
+          status: 'pending',
+        });
+        cancelledPendingCount = delRes.deletedCount || 0;
+        if (cancelledPendingCount > 0) {
+          await logActivity({
+            userId: session.userId,
+            action: 'REVIEW_SLOTS_FILLED',
+            targetModel: 'Paper',
+            targetId: review.paper._id,
+            details: {
+              paperId: review.paper?.paperId,
+              acceptedCount,
+              removedPendingCount: cancelledPendingCount,
+            },
+          });
+        }
+      }
+    }
 
     await logActivity({
       userId: session.userId,
@@ -64,6 +110,7 @@ export async function POST(request, { params }) {
     return NextResponse.json({
       review,
       replacementAssignedCount: replacementAssigned.length,
+      cancelledPendingCount,
     });
   } catch (error) {
     console.error('POST /api/portal/reviews/[id]/respond error:', error);
