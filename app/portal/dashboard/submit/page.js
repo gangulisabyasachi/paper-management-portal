@@ -792,16 +792,36 @@ export default function SubmitPaperPage() {
               <label className="portal-label">
                 Mobile Number ({mainAuthor.phoneCode === '+91' ? '10 digits' : '6–15 digits'}) *
               </label>
-              <input
-                type="tel"
-                inputMode="numeric"
-                maxLength={mainAuthor.phoneCode === '+91' ? 10 : 15}
-                className="portal-input"
-                placeholder={mainAuthor.phoneCode === '+91' ? '9876543210' : 'Mobile number'}
-                value={mainAuthor.phone}
-                onChange={(e) => updateMainAuthor('phone', e.target.value)}
-                required
-              />
+              <div style={{ display: 'flex', alignItems: 'stretch' }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: '0 0.75rem',
+                    background: '#f1f5f9',
+                    border: '1px solid var(--portal-border, #cbd5e1)',
+                    borderRight: 'none',
+                    borderRadius: '10px 0 0 10px',
+                    fontSize: '0.88rem',
+                    fontWeight: 700,
+                    color: '#334155',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {mainAuthor.phoneCode || '+91'}
+                </span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={mainAuthor.phoneCode === '+91' ? 10 : 15}
+                  className="portal-input"
+                  style={{ borderRadius: '0 10px 10px 0', flex: 1 }}
+                  placeholder={mainAuthor.phoneCode === '+91' ? '9876543210' : 'Mobile number'}
+                  value={mainAuthor.phone}
+                  onChange={(e) => updateMainAuthor('phone', e.target.value)}
+                  required
+                />
+              </div>
             </div>
 
             <div>
@@ -930,16 +950,36 @@ export default function SubmitPaperPage() {
                       <label className="portal-label">
                         Mobile Number ({author.phoneCode === '+91' ? '10 digits' : '6–15 digits'}) *
                       </label>
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        maxLength={author.phoneCode === '+91' ? 10 : 15}
-                        className="portal-input"
-                        placeholder={author.phoneCode === '+91' ? '9876543210' : 'Mobile number'}
-                        value={author.phone}
-                        onChange={(e) => updateCoAuthor(idx, 'phone', e.target.value)}
-                        required
-                      />
+                      <div style={{ display: 'flex', alignItems: 'stretch' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            padding: '0 0.75rem',
+                            background: '#f1f5f9',
+                            border: '1px solid var(--portal-border, #cbd5e1)',
+                            borderRight: 'none',
+                            borderRadius: '10px 0 0 10px',
+                            fontSize: '0.88rem',
+                            fontWeight: 700,
+                            color: '#334155',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {author.phoneCode || '+91'}
+                        </span>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={author.phoneCode === '+91' ? 10 : 15}
+                          className="portal-input"
+                          style={{ borderRadius: '0 10px 10px 0', flex: 1 }}
+                          placeholder={author.phoneCode === '+91' ? '9876543210' : 'Mobile number'}
+                          value={author.phone}
+                          onChange={(e) => updateCoAuthor(idx, 'phone', e.target.value)}
+                          required
+                        />
+                      </div>
                     </div>
                     <div>
                       <label className="portal-label">Author Nationality *</label>

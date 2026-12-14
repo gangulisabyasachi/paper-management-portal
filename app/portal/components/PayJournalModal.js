@@ -821,17 +821,37 @@ export default function PayJournalModal({ isOpen, onClose, paper, onPaymentSucce
                           <label className="portal-label">
                             Delivery Contact Mobile ({isIndiaDelivery ? '+91' : addr.phoneCode}) *
                           </label>
-                          <input
-                            type="tel"
-                            inputMode="numeric"
-                            maxLength={isIndiaDelivery ? 10 : 15}
-                            className="portal-input"
-                            disabled={isReplicatedReadOnly}
-                            placeholder={isIndiaDelivery ? '10-digit mobile' : 'Mobile number'}
-                            value={addr.phone}
-                            onChange={(e) => updateBookField(bookIdx, 'phone', e.target.value)}
-                            required
-                          />
+                          <div style={{ display: 'flex', alignItems: 'stretch' }}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                padding: '0 0.75rem',
+                                background: '#f1f5f9',
+                                border: '1px solid var(--portal-border, #cbd5e1)',
+                                borderRight: 'none',
+                                borderRadius: '10px 0 0 10px',
+                                fontSize: '0.88rem',
+                                fontWeight: 700,
+                                color: '#334155',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {isIndiaDelivery ? '+91' : addr.phoneCode || '+1'}
+                            </span>
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={isIndiaDelivery ? 10 : 15}
+                              className="portal-input"
+                              style={{ borderRadius: '0 10px 10px 0', flex: 1 }}
+                              disabled={isReplicatedReadOnly}
+                              placeholder={isIndiaDelivery ? '10-digit mobile' : 'Mobile number'}
+                              value={addr.phone}
+                              onChange={(e) => updateBookField(bookIdx, 'phone', e.target.value)}
+                              required
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>
