@@ -169,6 +169,98 @@ export default function EditorPaperDetailPage({ params }) {
       {msg && <div className="portal-alert success"><span>{msg}</span></div>}
       {error && <div className="portal-alert error"><span>{error}</span></div>}
 
+      {paper.status === 'apc_expired' && (
+        <div
+          className="portal-card"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderLeft: '4px solid #dc2626',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 800, color: '#991b1b', fontSize: '0.96rem' }}>
+              APC Payment Window Expired (7 Days Elapsed)
+            </div>
+            <div style={{ fontSize: '0.84rem', color: '#7f1d1d', marginTop: '0.2rem' }}>
+              If the author has contacted you and paid the APC (or needs another 7-day window to pay), you can reinstate this paper to <strong>Accepted</strong> below.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="portal-btn portal-btn-outline portal-btn-sm"
+              disabled={deciding}
+              onClick={async () => {
+                setDeciding(true);
+                setError('');
+                setMsg('');
+                try {
+                  const res = await fetch(`/api/portal/admin/papers/${id}/decision`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      decision: 'accepted',
+                      decisionLetter:
+                        decisionLetter ||
+                        'Acceptance reinstated by Editor. Please complete APC payment on your dashboard.',
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) setError(data.error || 'Could not reinstate paper.');
+                  else {
+                    setMsg('Paper reinstated to Accepted.');
+                    await loadData();
+                  }
+                } finally {
+                  setDeciding(false);
+                }
+              }}
+            >
+              Reinstate to Accepted
+            </button>
+            <button
+              type="button"
+              className="portal-btn portal-btn-primary portal-btn-sm"
+              disabled={deciding}
+              onClick={async () => {
+                setDeciding(true);
+                setError('');
+                setMsg('');
+                try {
+                  const res = await fetch(`/api/portal/admin/papers/${id}/decision`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      decision: 'accepted',
+                      markApcPaid: true,
+                      decisionLetter:
+                        decisionLetter ||
+                        'APC payment confirmed by editorial office. Paper status updated to Accepted.',
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) setError(data.error || 'Could not update paper.');
+                  else {
+                    setMsg('Paper marked as APC Paid & Accepted.');
+                    await loadData();
+                  }
+                } finally {
+                  setDeciding(false);
+                }
+              }}
+            >
+              Mark APC Paid &amp; Accept
+            </button>
+          </div>
+        </div>
+      )}
+
       {paper.pendingEditorialApproval && (
         <div
           className="portal-card"

@@ -83,6 +83,7 @@ const PaperSchema = new mongoose.Schema(
         'accepted',
         'rejected',
         'withdrawn',
+        'apc_expired',
       ],
       default: 'submitted',
     },
@@ -150,6 +151,14 @@ const PaperSchema = new mongoose.Schema(
       default: null,
     },
     revisionDeadline: {
+      type: Date,
+      default: null,
+    },
+    lastApcReminderAt: {
+      type: Date,
+      default: null,
+    },
+    apcExpiredAt: {
       type: Date,
       default: null,
     },

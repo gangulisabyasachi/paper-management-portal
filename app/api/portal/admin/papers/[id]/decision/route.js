@@ -40,6 +40,15 @@ export async function POST(request, { params }) {
     paper.decisionDate = new Date();
     paper.pendingEditorialApproval = false;
 
+    if (decision === 'accepted') {
+      paper.apcExpiredAt = null;
+      paper.lastApcReminderAt = null;
+      if (body?.markApcPaid) {
+        paper.apcPaid = true;
+        paper.apcPaidAt = new Date();
+      }
+    }
+
     if (decision === 'revisions_requested') {
       const revType =
         body?.revisionType === 'minor' || body?.revisionType === 'major'

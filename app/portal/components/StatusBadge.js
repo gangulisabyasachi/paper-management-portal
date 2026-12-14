@@ -8,6 +8,7 @@ const STATUS_CONFIG = {
   accepted: { label: 'Accepted', className: 'accepted' },
   rejected: { label: 'Rejected', className: 'rejected' },
   withdrawn: { label: 'Withdrawn', className: 'withdrawn' },
+  apc_expired: { label: 'REJECTED DUE TO NON-PAYMENT OF APC. CONTACT EDITOR FOR FURTHER DETAILS.', className: 'rejected' },
   pending: { label: 'Pending Response', className: 'pending' },
   in_progress: { label: 'In Progress', className: 'in-progress' },
   completed: { label: 'Completed', className: 'completed' },

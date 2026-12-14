@@ -182,6 +182,17 @@ export default function SubmitterPaperDetailPage({ params }) {
         )}
       </div>
 
+      {paper.status === 'apc_expired' && (
+        <div
+          className="portal-alert error"
+          style={{ fontWeight: 700, borderLeft: '4px solid #dc2626' }}
+        >
+          <span>
+            REJECTED DUE TO NON-PAYMENT OF APC. CONTACT EDITOR FOR FURTHER DETAILS.
+          </span>
+        </div>
+      )}
+
       {justSubmitted && (
         <div className="portal-alert success">
           <span>
