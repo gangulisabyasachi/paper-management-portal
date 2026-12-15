@@ -33,15 +33,21 @@ export async function PATCH(request, { params }) {
         ? new Date(body.submissionDeadline)
         : null;
     }
-    if (body.reviewDeadline !== undefined) {
-      issueDoc.reviewDeadline = body.reviewDeadline
-        ? new Date(body.reviewDeadline)
-        : null;
-    }
     if (body.publishedDate !== undefined) {
       issueDoc.publishedDate = body.publishedDate
         ? new Date(body.publishedDate)
         : null;
+    }
+    if (body.reviewDeadline !== undefined) {
+      issueDoc.reviewDeadline = body.reviewDeadline
+        ? new Date(body.reviewDeadline)
+        : issueDoc.publishedDate
+          ? new Date(issueDoc.publishedDate.getTime() - 14 * 24 * 60 * 60 * 1000)
+          : null;
+    } else if (body.publishedDate !== undefined && issueDoc.publishedDate) {
+      issueDoc.reviewDeadline = new Date(
+        issueDoc.publishedDate.getTime() - 14 * 24 * 60 * 60 * 1000
+      );
     }
     if (body.editorInChief !== undefined) {
       issueDoc.editorInChief = body.editorInChief || null;

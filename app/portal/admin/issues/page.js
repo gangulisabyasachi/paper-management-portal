@@ -305,7 +305,23 @@ export default function AdminIssuesPage() {
                 className="portal-input"
                 min="1"
                 value={form.volume}
-                onChange={(e) => setForm((p) => ({ ...p, volume: e.target.value }))}
+                onChange={(e) => {
+                  const nextVol = e.target.value;
+                  setForm((p) => {
+                    const autoOld =
+                      p.volume && p.issue
+                        ? `WISDOM Journal Vol ${p.volume} Issue ${p.issue}`
+                        : '';
+                    const shouldAuto = !p.title || p.title === autoOld;
+                    const nextTitle =
+                      shouldAuto && nextVol && p.issue
+                        ? `WISDOM Journal Vol ${nextVol} Issue ${p.issue}`
+                        : shouldAuto
+                          ? ''
+                          : p.title;
+                    return { ...p, volume: nextVol, title: nextTitle };
+                  });
+                }}
                 required
               />
             </div>
@@ -316,21 +332,36 @@ export default function AdminIssuesPage() {
                 className="portal-input"
                 min="1"
                 value={form.issue}
-                onChange={(e) => setForm((p) => ({ ...p, issue: e.target.value }))}
+                onChange={(e) => {
+                  const nextIssue = e.target.value;
+                  setForm((p) => {
+                    const autoOld =
+                      p.volume && p.issue
+                        ? `WISDOM Journal Vol ${p.volume} Issue ${p.issue}`
+                        : '';
+                    const shouldAuto = !p.title || p.title === autoOld;
+                    const nextTitle =
+                      shouldAuto && p.volume && nextIssue
+                        ? `WISDOM Journal Vol ${p.volume} Issue ${nextIssue}`
+                        : shouldAuto
+                          ? ''
+                          : p.title;
+                    return { ...p, issue: nextIssue, title: nextTitle };
+                  });
+                }}
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="portal-label">Display Title *</label>
+            <label className="portal-label">Display Title (Auto-generated)</label>
             <input
               type="text"
               className="portal-input"
-              placeholder="e.g. WISDOM Journal Vol 4 Issue 1"
+              placeholder="Auto-generated: WISDOM Journal Vol X Issue Y"
               value={form.title}
               onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-              required
             />
           </div>
 
@@ -356,7 +387,7 @@ export default function AdminIssuesPage() {
               />
             </div>
             <div>
-              <label className="portal-label">Review Deadline</label>
+              <label className="portal-label">Review Deadline (Auto: 14 days before publishing date)</label>
               <input
                 type="date"
                 className="portal-input"
@@ -367,12 +398,27 @@ export default function AdminIssuesPage() {
           </div>
 
           <div>
-            <label className="portal-label">Publishing Date (sets hard review &amp; submission cutoff 15 days prior)</label>
+            <label className="portal-label">Publishing Date (sets hard cutoff 15 days prior &amp; review deadline 14 days prior)</label>
             <input
               type="date"
               className="portal-input"
               value={form.publishedDate}
-              onChange={(e) => setForm((p) => ({ ...p, publishedDate: e.target.value }))}
+              onChange={(e) => {
+                const nextPub = e.target.value;
+                let autoRev = '';
+                if (nextPub) {
+                  const d = new Date(`${nextPub}T00:00:00Z`);
+                  if (!Number.isNaN(d.getTime())) {
+                    d.setUTCDate(d.getUTCDate() - 14);
+                    autoRev = d.toISOString().slice(0, 10);
+                  }
+                }
+                setForm((p) => ({
+                  ...p,
+                  publishedDate: nextPub,
+                  reviewDeadline: autoRev,
+                }));
+              }}
             />
           </div>
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import JournalIssue from '@/models/JournalIssue';
 import Paper from '@/models/Paper';
+import '@/models/PortalUser';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
 
@@ -64,12 +65,14 @@ export async function POST(request) {
     const submissionDeadline = body?.submissionDeadline
       ? new Date(body.submissionDeadline)
       : undefined;
-    const reviewDeadline = body?.reviewDeadline
-      ? new Date(body.reviewDeadline)
-      : undefined;
     const publishedDate = body?.publishedDate
       ? new Date(body.publishedDate)
       : undefined;
+    const reviewDeadline = body?.reviewDeadline
+      ? new Date(body.reviewDeadline)
+      : publishedDate
+        ? new Date(publishedDate.getTime() - 14 * 24 * 60 * 60 * 1000)
+        : undefined;
     const editorInChief = body?.editorInChief || undefined;
 
     if (!volume || !issueNum || Number.isNaN(volume) || Number.isNaN(issueNum)) {
