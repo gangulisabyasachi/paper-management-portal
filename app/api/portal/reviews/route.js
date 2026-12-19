@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import Review from '@/models/Review';
+import '@/models/Paper';
+import '@/models/JournalIssue';
 import { verifyPortalSession } from '@/lib/portal/session';
 
 export async function GET() {

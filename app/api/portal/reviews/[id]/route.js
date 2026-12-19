@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import Review from '@/models/Review';
 import Discussion from '@/models/Discussion';
+import '@/models/Paper';
+import '@/models/JournalIssue';
+import '@/models/PortalUser';
 import { verifyPortalSession } from '@/lib/portal/session';
 import logActivity from '@/lib/portal/activityLogger';
 import {
