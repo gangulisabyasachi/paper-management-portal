@@ -53,7 +53,7 @@
   margin: 0;
 }
 
-.portal-mode a {
+.portal-mode a:not(.portal-btn) {
   color: inherit;
 }
 
@@ -375,15 +375,18 @@
   border-radius: 8px;
 }
 
-.portal-btn-primary {
-  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+.portal-btn-primary,
+.portal-mode a.portal-btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
 }
 
-.portal-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #4338ca 0%, #4f46e5 100%);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+.portal-btn-primary:hover:not(:disabled),
+.portal-mode a.portal-btn-primary:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
   transform: translateY(-1px);
 }
 
@@ -398,13 +401,16 @@
   border-color: #94a3b8;
 }
 
-.portal-btn-success {
+.portal-btn-success,
+.portal-mode a.portal-btn-success {
   background: #059669;
   color: #ffffff;
 }
 
-.portal-btn-success:hover:not(:disabled) {
+.portal-btn-success:hover:not(:disabled),
+.portal-mode a.portal-btn-success:hover {
   background: #047857;
+  color: #ffffff;
 }
 
 .portal-btn-danger {
